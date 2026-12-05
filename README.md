@@ -30,10 +30,11 @@ shopkeeper-agent 的做法是**先检索、再生成、最后校验执行**：
 - **混合检索**：字段和指标用 Qdrant 做语义召回，字段取值用 Elasticsearch + IK 分词做全文召回，再加上业务术语与已验证示例，四路并行；召回结果再从 MySQL 补齐指标依赖字段和主外键。
 - **关联路径补全**：元数据中为每个外键声明关联目标（`ref`），系统据此找出候选表之间缺失的中间表，并让模型按 `ref` 编写 JOIN 条件，避免经由维度表关联造成的金额重复计算。
 - **分步推理**：检索词扩展、表字段过滤、指标过滤、SQL 生成各由独立节点完成。大模型只负责“选择”，上下文结构的裁剪由程序完成。
-- **SQL 语义检查**：EXPLAIN 之后再按外键关系检查“能执行但算错”的写法（如订单金额关联明细后重复计算），发现问题交给模型修正。
+- **SQL 语义检查**：EXPLAIN 之后再检查“能执行但算错”的写法：按外键关系发现金额重复计算、关联条件连错列，以及用 `CURDATE()` / `NOW()` 取数据库当前时间（问数的“今天”由上下文给出），发现问题交给模型修正。
+- **结构化输出容错**：模型在 JSON 里输出全角引号、逗号时自动修复后再解析；检索词扩展、上下文过滤这类辅助步骤的输出仍不合法时降级处理，不让整条流程中断。
 - **业务术语与已验证示例**：术语表把“双11当天 / 双11期间 / 双11活动商品”这类说法映射到确定口径；已验证的问题-SQL 对按相似度召回作为参考写法。
 - **多轮追问**：同一会话里的“那华南呢”“按月拆开”“第一名的再看看”会先结合上文改写成独立完整的问题，再走单轮流程，追问时参考上一轮的 SQL 增量修改；“哪个最高”“差多少”这类针对上一轮结果的提问直接基于结果回答、不再查库；“那个品牌呢”这类说不清的问题会先反问。前端展示“我理解为：……”，理解有误可以直接改。
-- **评测体系**：50 道业务口径陷阱题 + 22 段多轮追问对话（含结果追问和需要反问的对话），答题打分 runner 按意图、召回、过滤、生成环节归因，支持基线对比和消融实验。
+- **评测体系**：50 道业务口径陷阱题 + 11 道复杂分析题（窗口函数、同期群、帕累托等）+ 22 段多轮追问对话（含结果追问和需要反问的对话），答题打分 runner 支持基线对比和消融实验。答错时自动归因：把标准 SQL 改写成各种常见口径错误（漏了已支付过滤、按下单日期筛选、地区角色用错……），看模型结果等于哪一种；`--diagnose` 再用“原上下文重答 / 理想上下文 / 不过滤”三组重新生成，判断错在召回、过滤、生成，还是偶然失败。
 - **SQL 安全**：执行前用 sqlglot 做程序侧只读校验，只允许单条查询语句，拒绝写入、DDL、加锁和导出；查询有行数上限和执行超时。
 - **校验修正闭环**：先用 `EXPLAIN` 校验 SQL，失败时带着数据库报错交给大模型修正，再重新校验，修正次数有上限。
 - **指标口径统一**：下单金额、支付金额、客单价、退款率等 13 个指标的计算公式写在元数据配置里，生成 SQL 时严格遵循。
@@ -164,7 +165,7 @@ flowchart TD
 | `filter_table` / `filter_metric` | 大模型挑出回答问题真正需要的表、字段和指标 |
 | `add_extra_context` | 补充当前日期、季度和数据库版本 |
 | `generate_sql` / `correct_sql` | 参考术语和示例生成 SQL；校验失败时根据报错做最小修正 |
-| `validate_sql` | 只读校验 + `EXPLAIN` + 按外键关系的语义检查（扇出、关联条件） |
+| `validate_sql` | 只读校验 + `EXPLAIN` + 语义检查（扇出、关联条件、取数据库当前时间） |
 | `run_sql` | 执行查询，返回结果和最终 SQL |
 
 ## 技术栈
@@ -232,7 +233,7 @@ cp .env.example .env
 LLM_API_KEY=your_real_api_key
 ```
 
-默认使用智谱开放平台的 `glm-5.3-flash`（OpenAI 兼容接口），`LLM_API_KEY` 填智谱的 key。换用其他平台时，修改 `conf/app_config.yaml` 中 `llm` 段的 `model_name` 和 `base_url`。
+默认使用智谱开放平台的 `glm-5.3-flash`（OpenAI 兼容接口），`LLM_API_KEY` 填智谱的 key。换用其他平台时，修改 `conf/app_config.yaml` 中 `llm` 段的 `model_name` 和 `base_url`。临时换模型可以用环境变量 `LLM_MODEL`（如 `LLM_MODEL=glm-4.5-air`），`LLM_THINKING=false` 关闭深度思考。
 
 ### 3. 下载 Embedding 模型
 
@@ -371,6 +372,7 @@ pnpm dev
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `llm.model_name` / `llm.base_url` | `glm-5.3-flash` / 智谱开放平台 | 大模型，需兼容 OpenAI 接口 |
+| `llm.thinking` | 不设置（平台默认） | 是否开启深度思考；可用环境变量 `LLM_THINKING=true/false` 覆盖 |
 | `qdrant.score_threshold` / `qdrant.limit` | 0.6 / 20 | 字段和指标召回的余弦相似度阈值与条数 |
 | `es.min_score` / `es.limit` | 2.0 / 20 | 取值召回的 BM25 得分阈值与条数（未归一化，需按数据标定） |
 | `agent.max_correct_attempts` | 2 | SQL 校验失败后的最多修正次数 |
@@ -394,6 +396,8 @@ uv run python -m evals.check_dataset   # 在数仓上校验评测集与示例
 uv run python -m evals.runner          # 问数 Agent 答题打分（需要 LLM）
 uv run python -m evals.runner --multiturn teacher   # 多轮追问评测（free 为整段自由对话）
 uv run python -m evals.runner --llm-cache evals/.cache/glm-5.3-flash.sqlite   # 回放仓库里的录制缓存，不调用 LLM
+uv run python -m evals.runner --diagnose               # 答错的题再做干预实验，判断错在哪一环（额外调用 LLM）
+uv run python -m evals.diagnose evals/results/glm-5.3-flash/evalfix   # 给已有评测结果补错误类型（不调用 LLM）
 cd frontend && pnpm lint    # 前端类型检查
 ```
 
@@ -408,7 +412,7 @@ cd frontend && pnpm lint    # 前端类型检查
 ## 当前限制与规划
 
 - **多轮会话没有持久化**：追问改写、基于结果回答、反问澄清都已支持，但会话保存在进程内存里，服务重启即丢失，也没有会话列表和历史加载；首轮问题默认不会反问。
-- **评测**：已有 glm-5.3-flash 的基线（单轮 91%，原问法 96%、换问法 86%；多轮自由对话的追问轮 96%、整段对话成功率 91%），结果和解读见 `notebooks/eval_tutorial.ipynb`；还没有接入 CI。评测代码本身有几处已知缺陷（基线门禁对基线里已失败的必过题也判退化、模型 SQL 里的 `CURDATE()` 让判分依赖运行日期等），见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节，尚未修复。
+- **评测**：glm-5.3-flash 最初的基线是单轮 91%（原问法 96%、换问法 86%），多轮自由对话的追问轮 96%、整段对话成功率 91%。修复评测工具并做了几项快速修复（JSON 容错、“销量”术语、浏览转化率口径、禁止取数据库当前时间）后，单轮 98%、多轮自由对话全部轮次 98%（结果在 `evals/results/glm-5.3-flash/quickfix`；这几项修复针对的就是评测里的失败题，提升幅度偏乐观），结果和解读见 `notebooks/eval_tutorial.ipynb`；还没有接入 CI。评测工具已修复精读发现的问题：基线门禁给出“退化 / 需人工确认 / 通过”三档结论，只把新增的必过题失败当退化、只在共同作答上比较准确率；执行 SQL 时固定为题目的“今天”，分数不再随跑评测的日期变化（详见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节）。
 - **生产化能力**：权限控制、多租户、查询缓存、限流、监控告警等暂未涉及。
 
 开源项目借鉴评估、多轮问数（基于 LangGraph checkpointer）方案和后续路线见 [docs/design/borrowing-and-roadmap.md](docs/design/borrowing-and-roadmap.md)。

@@ -4,8 +4,11 @@
 纯函数模块，不依赖数据库和项目配置，方便单元测试：
 - attribute_failure：答错时判断第一个出错的环节（参考 Uber QueryGPT 按意图 选表 生成分别统计的做法）
 - summarize：按类别 难度 归因环节汇总准确率与成本
-- compare_with_baseline：与基线比较，判断是否退化（必过题失败、准确率下降、成本上升）
+- compare_with_baseline：与基线比较，三档结论：退化（新增必过题失败、共同作答上准确率下降、
+  成本上升）/ 需人工确认（准确率没超阈值但有作答由对变错）/ 通过
 - summarize_dialogs / render_dialog_markdown：多轮评测的汇总（意图准确率、轮次准确率、整段对话成功率）
+- failure_kind / infer_stage：失败归因的两个维度——错成什么样（变异匹配得到的错误类型）、
+  错在哪一环（干预实验推断的环节），见 evals/mutations.py 和 evals/diagnose.py
 """
 
 from collections import Counter, defaultdict
@@ -19,6 +22,16 @@ STAGE_RECALL = "召回遗漏"
 STAGE_FILTER = "过滤误删"
 STAGE_INVALID_SQL = "SQL不可执行"
 STAGE_WRONG_RESULT = "结果不符"
+
+# 干预实验推断的出错环节（evals/diagnose.py）
+CAUSE_RECALL = (
+    "召回"  # 理想上下文答对，召回到的全部候选也答不对：召回的信息不够或有干扰
+)
+CAUSE_FILTER = "过滤"  # 理想上下文、不过滤都答对：过滤节点删掉了需要的信息
+CAUSE_GENERATION = "生成"  # 理想上下文也答错：生成环节或知识库口径的问题
+CAUSE_UNSTABLE = "不稳定"  # 原上下文重新采样就答对：失败是偶然的，不归因到具体环节
+# 没有匹配到任何变异的失败
+UNMATCHED = "未匹配（见结构差异）"
 
 
 @dataclass
@@ -43,6 +56,11 @@ class CaseResult:
     llm_calls: int = 0
     tokens: int = 0
     seconds: float = 0.0
+    # 失败归因（答错时才有）：变异匹配得到的错误类型、结构差异事实、干预实验结果和推断的环节
+    error_type: str | None = None
+    diff_facts: list[str] = field(default_factory=list)
+    diagnosis: dict | None = None
+    diagnosed_stage: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -76,6 +94,42 @@ def attribute_failure(
     if not sql or not sql_executable:
         return STAGE_INVALID_SQL
     return STAGE_WRONG_RESULT
+
+
+def infer_stage(
+    oracle_passed: bool, unfiltered_passed: bool, control_passed: bool = False
+) -> str:
+    """
+    由干预实验推断出错环节：原上下文重新采样就对是不稳定；否则理想上下文仍错是生成，
+    理想上下文对时，不过滤也对是过滤、不过滤仍错是召回
+    """
+    if control_passed:
+        return CAUSE_UNSTABLE
+    if not oracle_passed:
+        return CAUSE_GENERATION
+    return CAUSE_FILTER if unfiltered_passed else CAUSE_RECALL
+
+
+def failure_kind(r: CaseResult) -> str:
+    """一次失败的错误类型：变异匹配的结果，没有 SQL 或执行失败时用归因环节，否则记为未匹配"""
+    if r.error_type:
+        return r.error_type
+    if r.stage in (STAGE_ERROR, STAGE_INVALID_SQL, STAGE_INTENT):
+        return r.stage
+    return UNMATCHED
+
+
+def _diagnosis_summary(results: list[CaseResult]) -> dict:
+    """汇总失败的错误类型和干预实验推断的环节"""
+    failures = [r for r in results if not r.passed]
+    return {
+        "error_types": dict(Counter(failure_kind(r) for r in failures).most_common()),
+        "diagnosed_stages": dict(
+            Counter(
+                r.diagnosed_stage for r in failures if r.diagnosed_stage
+            ).most_common()
+        ),
+    }
 
 
 def _rate(passed: int, total: int) -> float:
@@ -118,6 +172,7 @@ def summarize(results: list[CaseResult]) -> dict:
         if total
         else 0,
         "lint_flagged": sum(bool(r.lint_issues) for r in results),
+        **_diagnosis_summary(results),
         "per_case": {f"{r.case_id}#{r.variant}": r.passed for r in results},
     }
 
@@ -126,10 +181,25 @@ def summarize(results: list[CaseResult]) -> dict:
 class RegressionReport:
     """与基线比较的结果"""
 
-    regressed: bool
+    regressed: bool  # 是否退化：为真时 runner 以退出码 1 结束
     reasons: list[str]
     newly_failed: list[str]
     newly_passed: list[str]
+    # 没有退化，但有作答由对变错：可能是噪声，也可能是改动的副作用，需要人看一眼
+    needs_review: bool = False
+    compared: int = 0  # 两次评测共同的作答数，准确率只在这些作答上比较
+    baseline_accuracy: float | None = None  # 共同作答上的基线准确率
+    current_accuracy: float | None = None  # 共同作答上的本次准确率
+    new_must_pass_failed: list[str] = field(default_factory=list)  # 新增的必过题失败
+    known_must_pass_failed: list[str] = field(default_factory=list)  # 基线里就失败的
+    fixed_must_pass: list[str] = field(default_factory=list)  # 基线失败、本次修好的
+
+    @property
+    def verdict(self) -> str:
+        """三档结论：退化 / 需人工确认 / 通过"""
+        if self.regressed:
+            return "退化"
+        return "需人工确认" if self.needs_review else "通过"
 
 
 def compare_with_baseline(
@@ -139,30 +209,125 @@ def compare_with_baseline(
     max_cost_increase: float = 0.3,
 ) -> RegressionReport:
     """
-    判断本次评测相对基线是否退化：
-    - 任一必过题失败
-    - 整体准确率下降超过 max_accuracy_drop
+    判断本次评测相对基线是否退化，退化条件：
+    - 出现基线里没有的必过题失败（基线里就失败的必过题只提醒，不算退化；
+      否则只要基线有一道必过题没过，以后每次评测都会判退化，门禁失去意义）
+    - 在两次评测共同的作答上，准确率下降超过 max_accuracy_drop
+      （两次的题集可能不同，例如基线含换问法、本次只答原问法，直接比整体准确率会失真）
+    - 两次评测没有共同的作答，无法比较
     - 平均 LLM 调用次数上升超过 max_cost_increase（比例）
+    没有退化但有作答由对变错时，needs_review 为真，结论是“需人工确认”
     """
     reasons = []
-    if current["must_pass_failed"]:
-        reasons.append(f"必过题失败：{current['must_pass_failed']}")
-    drop = baseline["accuracy"] - current["accuracy"]
-    if drop > max_accuracy_drop:
+    cur_must = set(current["must_pass_failed"])
+    base_must = set(baseline.get("must_pass_failed") or [])
+    new_must = sorted(cur_must - base_must)
+    if new_must:
+        reasons.append(f"新增必过题失败：{new_must}")
+
+    base_cases, cur_cases = baseline.get("per_case", {}), current["per_case"]
+    common = sorted(set(base_cases) & set(cur_cases))
+    base_acc = cur_acc = None
+    if common:
+        base_acc = _rate(sum(bool(base_cases[k]) for k in common), len(common))
+        cur_acc = _rate(sum(bool(cur_cases[k]) for k in common), len(common))
+        drop = base_acc - cur_acc
+        if drop > max_accuracy_drop:
+            reasons.append(
+                f"共同的 {len(common)} 次作答上准确率下降 {drop:.1%}"
+                f"（{base_acc:.1%} → {cur_acc:.1%}）"
+            )
+    else:
         reasons.append(
-            f"准确率下降 {drop:.1%}（{baseline['accuracy']:.1%} → {current['accuracy']:.1%}）"
+            "与基线没有共同的作答，无法比较（检查评测集和 --paraphrases 等参数）"
         )
+
     base_calls = baseline.get("avg_llm_calls") or 0
     if base_calls and current["avg_llm_calls"] > base_calls * (1 + max_cost_increase):
         reasons.append(
             f"平均 LLM 调用次数上升（{base_calls} → {current['avg_llm_calls']}）"
         )
 
-    base_cases, cur_cases = baseline.get("per_case", {}), current["per_case"]
-    common = set(base_cases) & set(cur_cases)
-    newly_failed = sorted(k for k in common if base_cases[k] and not cur_cases[k])
-    newly_passed = sorted(k for k in common if not base_cases[k] and cur_cases[k])
-    return RegressionReport(bool(reasons), reasons, newly_failed, newly_passed)
+    newly_failed = [k for k in common if base_cases[k] and not cur_cases[k]]
+    newly_passed = [k for k in common if not base_cases[k] and cur_cases[k]]
+    regressed = bool(reasons)
+    return RegressionReport(
+        regressed=regressed,
+        reasons=reasons,
+        newly_failed=newly_failed,
+        newly_passed=newly_passed,
+        needs_review=not regressed and bool(newly_failed),
+        compared=len(common),
+        baseline_accuracy=base_acc,
+        current_accuracy=cur_acc,
+        new_must_pass_failed=new_must,
+        known_must_pass_failed=sorted(cur_must & base_must),
+        fixed_must_pass=sorted(base_must - cur_must),
+    )
+
+
+def _failure_note(r: CaseResult) -> str:
+    """失败明细的说明：报错 > 结构差异 > 召回 / 过滤遗漏 > 语义检查提示"""
+    return (
+        r.error
+        or "; ".join(r.diff_facts)
+        or "; ".join((r.recall_missing or []) + (r.filter_missing or []))
+        or "; ".join(r.lint_issues)
+        or ""
+    )
+
+
+def render_diagnosis(summary: dict) -> list[str]:
+    """“按错误类型统计”和“干预实验”两节；没有失败时不输出"""
+    lines: list[str] = []
+    if summary.get("error_types"):
+        lines += ["", "## 按错误类型统计", "", "| 错误类型 | 次数 |", "| --- | --- |"]
+        lines += [f"| {k} | {v} |" for k, v in summary["error_types"].items()]
+    if summary.get("diagnosed_stages"):
+        lines += [
+            "",
+            "## 干预实验推断的出错环节",
+            "",
+            "原上下文不用缓存重新生成就答对记为“不稳定”；否则理想上下文答错记为“生成”，"
+            "理想上下文答对时，跳过过滤也答对记为“过滤”，否则记为“召回”。",
+            "",
+            "| 环节 | 次数 |",
+            "| --- | --- |",
+        ]
+        lines += [f"| {k} | {v} |" for k, v in summary["diagnosed_stages"].items()]
+    return lines
+
+
+def render_regression(regression: RegressionReport, current_total: int) -> list[str]:
+    """渲染“与基线比较”一节，单轮和多轮报告共用"""
+    lines = ["## 与基线比较", "", f"- 结论：**{regression.verdict}**"]
+    lines += [f"- {r}" for r in regression.reasons]
+    if regression.compared:
+        scope = (
+            f"全部 {regression.compared} 次作答"
+            if regression.compared == current_total
+            else f"共同的 {regression.compared} 次作答（本次共 {current_total} 次，其余不参与比较）"
+        )
+        lines.append(
+            f"- 比较范围：{scope}；准确率 {regression.baseline_accuracy:.1%} → "
+            f"{regression.current_accuracy:.1%}"
+        )
+    lines += [
+        f"- 由对变错：{', '.join(regression.newly_failed) or '无'}",
+        f"- 由错变对：{', '.join(regression.newly_passed) or '无'}",
+    ]
+    if regression.known_must_pass_failed:
+        lines.append(
+            f"- 基线里就失败的必过题（仍未修复，不算退化）：{', '.join(regression.known_must_pass_failed)}"
+        )
+    if regression.fixed_must_pass:
+        lines.append(f"- 本次修好的必过题：{', '.join(regression.fixed_must_pass)}")
+    if regression.needs_review:
+        lines.append(
+            "- 准确率没有超过阈值，但有作答由对变错：确认是改动的副作用还是噪声后，"
+            "再决定是否用 --save-baseline 更新基线"
+        )
+    return lines + [""]
 
 
 def render_markdown(
@@ -184,17 +349,7 @@ def render_markdown(
         "",
     ]
     if regression is not None:
-        lines += [
-            "## 与基线比较",
-            "",
-            f"- 结论：{'**退化**' if regression.regressed else '未退化'}",
-        ]
-        lines += [f"- {r}" for r in regression.reasons]
-        lines += [
-            f"- 由对变错：{', '.join(regression.newly_failed) or '无'}",
-            f"- 由错变对：{', '.join(regression.newly_passed) or '无'}",
-            "",
-        ]
+        lines += render_regression(regression, summary["total"])
     lines += [
         "## 分类别",
         "",
@@ -209,23 +364,28 @@ def render_markdown(
     lines += [f"| {k} | {v} |" for k, v in summary["failure_stages"].items()] or [
         "| 无 | 0 |"
     ]
+    lines += render_diagnosis(summary)
     failed = [r for r in results if not r.passed]
     if failed:
         lines += [
             "",
             "## 失败明细",
             "",
-            "| 题目 | 问法 | 环节 | 说明 |",
-            "| --- | --- | --- | --- |",
+            "| 题目 | 问法 | 环节 | 错误类型 | 干预推断 | 说明 |",
+            "| --- | --- | --- | --- | --- | --- |",
         ]
         for r in failed:
-            note = (
-                r.error
-                or "; ".join((r.recall_missing or []) + (r.filter_missing or []))
-                or "; ".join(r.lint_issues)
-            )
-            note = (note or "").replace("|", "/").replace("\n", " ")[:120]
-            lines.append(f"| {r.case_id} | {r.variant} | {r.stage} | {note} |")
+            note = _failure_note(r)
+            cells = [
+                r.case_id,
+                r.variant,
+                r.stage,
+                failure_kind(r),
+                r.diagnosed_stage or "-",
+                note,
+            ]
+            cells = [c.replace("|", "/").replace("\n", " ")[:160] for c in cells]
+            lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -353,6 +513,7 @@ def summarize_dialogs(results: list[TurnResult]) -> dict:
         if total
         else 0,
         "lint_flagged": sum(bool(r.lint_issues) for r in results),
+        **_diagnosis_summary(results),
         "per_case": {f"{r.case_id}#{r.turn}": r.passed for r in results},
     }
 
@@ -399,17 +560,7 @@ def render_dialog_markdown(
         lines += [f"| {k} | {v} |" for k, v in summary["intent_confusion"].items()]
         lines.append("")
     if regression is not None:
-        lines += [
-            "## 与基线比较",
-            "",
-            f"- 结论：{'**退化**' if regression.regressed else '未退化'}",
-        ]
-        lines += [f"- {r}" for r in regression.reasons]
-        lines += [
-            f"- 由对变错：{', '.join(regression.newly_failed) or '无'}",
-            f"- 由错变对：{', '.join(regression.newly_passed) or '无'}",
-            "",
-        ]
+        lines += render_regression(regression, summary["total"])
     lines += [
         "## 分类别",
         "",
@@ -425,22 +576,20 @@ def render_dialog_markdown(
     lines += [f"| {k} | {v} |" for k, v in summary["failure_stages"].items()] or [
         "| 无 | 0 |"
     ]
+    lines += render_diagnosis(summary)
     failed = [r for r in results if not r.passed]
     if failed:
         lines += [
             "",
             "## 失败明细",
             "",
-            "| 对话 | 轮次 | 环节 | 意图（标准/预测） | 改写（预测 / 标准） | 说明 |",
-            "| --- | --- | --- | --- | --- | --- |",
+            "| 对话 | 轮次 | 环节 | 错误类型 | 意图（标准/预测） | 改写（预测 / 标准） | 说明 |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
         ]
         for r in failed:
             note = (
-                r.error
-                or (f"回答：{r.answer}" if r.answer else "")
-                or "; ".join((r.recall_missing or []) + (r.filter_missing or []))
-                or "; ".join(r.lint_issues)
-            )
+                f"回答：{r.answer}" if r.answer and not r.error else ""
+            ) or _failure_note(r)
             if r.clarify_question:
                 note = f"反问：{r.clarify_question}；{note}"
             rewrite = (
@@ -452,6 +601,7 @@ def render_dialog_markdown(
                 r.case_id,
                 str(r.turn),
                 r.stage,
+                failure_kind(r),
                 f"{r.gold_intent}/{r.intent or '-'}",
                 rewrite,
                 note or "",
