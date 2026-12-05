@@ -419,6 +419,6 @@ cd frontend && pnpm lint    # 前端类型检查
 
 ## 致谢与许可证
 
-本项目基于 [didilili/shopkeeper-agent](https://github.com/didilili/shopkeeper-agent) 二次开发。原项目整理自尚硅谷「大模型智能体掌柜问数」项目。
+本项目基于 [didilili/shopkeeper-agent](https://github.com/didilili/shopkeeper-agent) 二次开发。
 
 以 [MIT License](LICENSE) 开源。
