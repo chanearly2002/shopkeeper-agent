@@ -128,6 +128,8 @@ class ConversationConfig:
     answer_max_rows: int
     enable_clarify: bool
     contextualize_first_turn: bool
+    sqlite_path: str
+    saved_result_rows: int
 
 
 @dataclass

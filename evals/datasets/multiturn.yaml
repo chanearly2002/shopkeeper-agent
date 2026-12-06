@@ -1,11 +1,13 @@
 # 多轮追问评测集
 #
-# 20 段对话，覆盖 6 类追问：省略、追加条件、换维度 / 下钻、引用上一轮结果、纠正口径、新话题
+# 28 段对话：6 类追问（省略、追加条件、换维度 / 下钻、引用上一轮结果、纠正口径、新话题），
+# 5 段需要反问（clarify），3 段不该反问（no_clarify）
 # 格式与 traps.yaml 相同（单轮题就是只有一轮的会话），第 2 轮起每轮多两个字段：
 #   gold_intent      期望的意图：new / followup / result_qa（见 app/core/conversation.py）
 #   gold_standalone  期望的改写结果（独立完整的问题）；teacher forcing 模式用它填充历史，
 #                    评测时不逐字比对，改写对不对看本轮 SQL 的执行结果
-# 第 1 轮的意图固定为 new，不需要标注
+# 第 1 轮默认是 new，不需要标注；首轮信息不足、应当反问时标注 gold_intent: clarify，
+#   并给出 clarify_reply 和澄清后的 gold_standalone（如 mt_clarify_03）
 # 意图为 result_qa 的轮次额外标注 gold_answer_contains：Agent 直接基于上一轮结果用文字回答时，
 #   回答里必须出现这些内容才算对；Agent 退回查库时仍按 gold_sql 判分
 # 意图为 clarify 的轮次额外标注 clarify_reply：评测时扮演用户回答反问的内容，
@@ -1258,4 +1260,336 @@
         tables: [fact_order, fact_order_item, dim_sku]
         metrics: [支付金额]
         values: [苹果]
+      order_matters: false
+
+- id: mt_clarify_03
+  category: clarify
+  tags: [多轮, 反问, 首轮, 时间]
+  difficulty: medium
+  today: "2025-12-31"
+  turns:
+    - question: 最近卖得怎么样？
+      gold_intent: clarify
+      clarify_reply: 最近 30 天的销售额
+      gold_standalone: 最近 30 天的销售额是多少？
+      gold_sql: |
+        select sum(order_amount) as 销售额
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20251202 and 20251231
+      trap_sql: |
+        select sum(order_amount) as 销售额
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20250101 and 20251231
+      trap: 首轮没有反问，自作主张把“最近”理解成今年
+      expect:
+        tables: [fact_order]
+        metrics: [支付金额]
+      order_matters: false
+    - question: 按平台拆开看看
+      gold_intent: followup
+      gold_standalone: 最近 30 天各平台的销售额
+      gold_sql: |
+        select platform as 平台, sum(order_amount) as 销售额
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20251202 and 20251231
+        group by platform
+      trap_sql: |
+        select platform as 平台, sum(order_amount) as 销售额
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20250101 and 20251231
+        group by platform
+      trap: 没有承接上一轮澄清后的时间范围
+      expect:
+        tables: [fact_order]
+        metrics: [支付金额]
+      order_matters: false
+
+- id: mt_clarify_04
+  category: clarify
+  tags: [多轮, 反问, 时间]
+  difficulty: medium
+  today: "2025-12-31"
+  turns:
+    - question: 2025 年 10 月各平台的支付订单数是多少？
+      gold_sql: |
+        select platform as 平台, count(*) as 支付订单数
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20251001 and 20251031
+        group by platform
+      trap_sql: |
+        select platform as 平台, count(*) as 支付订单数
+        from fact_order
+        where order_date_id between 20251001 and 20251031
+        group by platform
+      trap: 统计了全部下单订单，包含未支付和已取消的
+      expect:
+        tables: [fact_order]
+        metrics: [支付订单数]
+      order_matters: false
+    - question: 最近一段时间呢？
+      gold_intent: clarify
+      clarify_reply: 最近 14 天
+      gold_standalone: 最近 14 天各平台的支付订单数是多少？
+      gold_sql: |
+        select platform as 平台, count(*) as 支付订单数
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20251218 and 20251231
+        group by platform
+      trap_sql: |
+        select platform as 平台, count(*) as 支付订单数
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20251001 and 20251031
+        group by platform
+      trap: 没有反问，“最近一段时间”被当成沿用上一轮的 10 月
+      expect:
+        tables: [fact_order]
+        metrics: [支付订单数]
+      order_matters: false
+
+- id: mt_clarify_05
+  category: clarify
+  tags: [多轮, 反问, 指代]
+  difficulty: medium
+  today: "2025-12-31"
+  turns:
+    - question: 2025 年支付金额最高的 3 个省份
+      gold_sql: |
+        select r.province as 省份, sum(o.order_amount) as 支付金额
+        from fact_order o
+        join dim_region r on o.receiver_region_id = r.region_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20250101 and 20251231
+        group by r.province
+        order by 支付金额 desc
+        limit 3
+      trap_sql: |
+        select r.province as 省份, sum(o.order_amount) as 支付金额
+        from fact_order o
+        join dim_region r on o.receiver_region_id = r.region_id
+        where o.order_date_id between 20250101 and 20251231
+        group by r.province
+        order by 支付金额 desc
+        limit 3
+      trap: 用下单口径统计，包含未支付订单
+      expect:
+        tables: [fact_order, dim_region]
+        metrics: [支付金额]
+      order_matters: false
+    - question: 那个省份每个季度的销售额呢？
+      gold_intent: clarify
+      clarify_reply: 上海市
+      gold_standalone: 2025 年上海市每个季度的销售额
+      gold_sql: |
+        select d.quarter as 季度, sum(o.order_amount) as 销售额
+        from fact_order o
+        join dim_region r on o.receiver_region_id = r.region_id
+        join dim_date d on o.pay_date_id = d.date_id
+        where o.pay_time is not null
+          and d.year = 2025
+          and r.province = '上海市'
+        group by d.quarter
+      trap_sql: |
+        select d.quarter as 季度, sum(o.order_amount) as 销售额
+        from fact_order o
+        join dim_region r on o.receiver_region_id = r.region_id
+        join dim_date d on o.pay_date_id = d.date_id
+        where o.pay_time is not null
+          and d.year = 2025
+          and r.province = '广东省'
+        group by d.quarter
+      trap: 上一轮结果有三个省份，没有反问就默认成了第一名广东省
+      expect:
+        tables: [fact_order, dim_region, dim_date]
+        metrics: [支付金额]
+        values: [上海市]
+      order_matters: false
+
+# ---------------------------------------------------------------------------
+# 8. 不该反问：信息其实是明确的，反问只会打扰用户
+# ---------------------------------------------------------------------------
+- id: mt_no_clarify_01
+  category: no_clarify
+  tags: [多轮, 不反问, 指代]
+  difficulty: medium
+  today: "2025-12-31"
+  turns:
+    - question: 2025 年华为品牌的销售额是多少？
+      gold_sql: |
+        select sum(i.pay_amount) as 销售额
+        from fact_order_item i
+        join fact_order o on i.order_id = o.order_id
+        join dim_sku k on i.sku_id = k.sku_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20250101 and 20251231
+          and k.brand_name = '华为'
+      trap_sql: |
+        select sum(o.order_amount) as 销售额
+        from fact_order_item i
+        join fact_order o on i.order_id = o.order_id
+        join dim_sku k on i.sku_id = k.sku_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20250101 and 20251231
+          and k.brand_name = '华为'
+      trap: 订单头金额关联明细后求和，一单多件时金额被重复计算
+      expect:
+        tables: [fact_order_item, fact_order, dim_sku]
+        metrics: [支付金额]
+        values: [华为]
+      order_matters: false
+    - question: OPPO 呢？
+      gold_intent: followup
+      gold_standalone: 2025 年 OPPO 品牌的销售额是多少？
+      gold_sql: |
+        select sum(i.pay_amount) as 销售额
+        from fact_order_item i
+        join fact_order o on i.order_id = o.order_id
+        join dim_sku k on i.sku_id = k.sku_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20250101 and 20251231
+          and k.brand_name = 'OPPO'
+      trap_sql: |
+        select sum(i.pay_amount) as 销售额
+        from fact_order_item i
+        join fact_order o on i.order_id = o.order_id
+        join dim_sku k on i.sku_id = k.sku_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20250101 and 20251231
+          and k.brand_name = '华为'
+      trap: 没有换成新提到的品牌
+      expect:
+        tables: [fact_order_item, fact_order, dim_sku]
+        metrics: [支付金额]
+        values: [OPPO]
+      order_matters: false
+    - question: 它每个季度卖了多少钱？
+      gold_intent: followup
+      gold_standalone: 2025 年 OPPO 品牌每个季度的销售额
+      gold_sql: |
+        select d.quarter as 季度, sum(i.pay_amount) as 销售额
+        from fact_order_item i
+        join fact_order o on i.order_id = o.order_id
+        join dim_sku k on i.sku_id = k.sku_id
+        join dim_date d on o.pay_date_id = d.date_id
+        where o.pay_time is not null
+          and d.year = 2025
+          and k.brand_name = 'OPPO'
+        group by d.quarter
+      trap_sql: |
+        select d.quarter as 季度, sum(i.pay_amount) as 销售额
+        from fact_order_item i
+        join fact_order o on i.order_id = o.order_id
+        join dim_sku k on i.sku_id = k.sku_id
+        join dim_date d on o.pay_date_id = d.date_id
+        where o.pay_time is not null
+          and d.year = 2025
+          and k.brand_name = '华为'
+        group by d.quarter
+      trap: “它”承接成了更早的华为，而不是最近一轮的 OPPO
+      expect:
+        tables: [fact_order_item, fact_order, dim_sku, dim_date]
+        metrics: [支付金额]
+        values: [OPPO]
+      order_matters: false
+
+- id: mt_no_clarify_02
+  category: no_clarify
+  tags: [多轮, 不反问, 同比]
+  difficulty: medium
+  today: "2025-12-31"
+  turns:
+    - question: 2025 年西北大区的支付金额是多少？
+      gold_sql: |
+        select sum(o.order_amount) as 支付金额
+        from fact_order o
+        join dim_region r on o.receiver_region_id = r.region_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20250101 and 20251231
+          and r.area = '西北'
+      trap_sql: |
+        select sum(o.order_amount) as 支付金额
+        from fact_order o
+        join dim_user u on o.user_id = u.user_id
+        join dim_region r on u.region_id = r.region_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20250101 and 20251231
+          and r.area = '西北'
+      trap: 按用户常住地统计，订单的地区默认指收货地
+      expect:
+        tables: [fact_order, dim_region]
+        metrics: [支付金额]
+        values: [西北]
+      order_matters: false
+    - question: 同比增长率是多少？
+      gold_intent: followup
+      gold_standalone: 2025 年西北大区支付金额的同比增长率是多少？
+      gold_sql: |
+        select sum(case when o.pay_date_id between 20250101 and 20251231 then o.order_amount end)
+               / sum(case when o.pay_date_id between 20240101 and 20241231 then o.order_amount end) - 1 as 同比增长率
+        from fact_order o
+        join dim_region r on o.receiver_region_id = r.region_id
+        where o.pay_time is not null
+          and o.pay_date_id between 20240101 and 20251231
+          and r.area = '西北'
+      trap_sql: |
+        select sum(case when pay_date_id between 20250101 and 20251231 then order_amount end)
+               / sum(case when pay_date_id between 20240101 and 20241231 then order_amount end) - 1 as 同比增长率
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20240101 and 20251231
+      trap: 丢了上一轮的西北大区条件，算成了全国的同比
+      expect:
+        tables: [fact_order, dim_region]
+        metrics: [支付金额]
+        values: [西北]
+      order_matters: false
+
+- id: mt_no_clarify_03
+  category: no_clarify
+  tags: [多轮, 不反问, 时间]
+  difficulty: easy
+  today: "2025-12-31"
+  turns:
+    - question: 2025 年各支付方式的支付订单数
+      gold_sql: |
+        select payment_method as 支付方式, count(*) as 支付订单数
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20250101 and 20251231
+        group by payment_method
+      trap_sql: |
+        select payment_method as 支付方式, count(*) as 支付订单数
+        from fact_order
+        where order_date_id between 20250101 and 20251231
+        group by payment_method
+      trap: 统计了全部下单订单，未支付订单的支付方式为空也被算成一组
+      expect:
+        tables: [fact_order]
+        metrics: [支付订单数]
+      order_matters: false
+    - question: 只看本月呢？
+      gold_intent: followup
+      gold_standalone: 本月各支付方式的支付订单数
+      gold_sql: |
+        select payment_method as 支付方式, count(*) as 支付订单数
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20251201 and 20251231
+        group by payment_method
+      trap_sql: |
+        select payment_method as 支付方式, count(*) as 支付订单数
+        from fact_order
+        where pay_time is not null
+          and pay_date_id between 20250101 and 20251231
+        group by payment_method
+      trap: 没有换成本月，沿用了全年
+      expect:
+        tables: [fact_order]
+        metrics: [支付订单数]
       order_matters: false

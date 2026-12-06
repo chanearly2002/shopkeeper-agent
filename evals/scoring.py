@@ -447,13 +447,20 @@ def summarize_dialogs(results: list[TurnResult]) -> dict:
 
     - accuracy：全部轮次的执行准确率（与单轮汇总同名，便于复用基线比较）
     - followup_accuracy：只看第 2 轮及以后，衡量追问能力
-    - intent_accuracy：第 2 轮及以后意图判断正确的比例（首轮意图固定为 new，不计入）
+    - intent_accuracy：意图判断正确的比例，统计第 2 轮起的全部轮次和首轮里涉及反问的轮次
+      （首轮通常是 new 且跳过改写，不计入）
     - dialog_success_rate：整段对话每一轮都答对的比例
     """
     total = len(results)
     passed = sum(r.passed for r in results)
     followups = [r for r in results if r.turn > 1]
-    judged = [r for r in followups if r.intent is not None]
+    # 意图准确率看第 2 轮起的全部轮次，以及首轮里“该反问”或“实际反问了”的轮次
+    judged = [
+        r
+        for r in results
+        if r.intent is not None
+        and (r.turn > 1 or "clarify" in (r.gold_intent, r.intent))
+    ]
 
     dialogs: dict[str, list[TurnResult]] = defaultdict(list)
     for r in results:

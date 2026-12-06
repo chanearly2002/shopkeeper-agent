@@ -66,3 +66,6 @@ docker/embedding/
 /evals/.cache/*
 # 录制好的 glm-5.3-flash 缓存随仓库提交，便于离线回放评测；其余缓存仍忽略
 !/evals/.cache/glm-5.3-flash.sqlite
+
+# 本地会话持久化（SQLite：LangGraph 检查点 + 前端展示记录），删除即清空历史会话
+/data/

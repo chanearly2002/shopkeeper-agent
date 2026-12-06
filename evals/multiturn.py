@@ -168,7 +168,8 @@ async def evaluate_dialog(
             question=turn["question"],
             variant=f"turn_{t + 1}",
             turn=t + 1,
-            gold_intent=turn.get("gold_intent", INTENT_NEW) if t > 0 else INTENT_NEW,
+            # 首轮通常是 new，信息不足时也可以标注成 clarify（首轮反问）
+            gold_intent=turn.get("gold_intent", INTENT_NEW),
             gold_standalone=turn.get("gold_standalone") or turn["question"],
         )
 

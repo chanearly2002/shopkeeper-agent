@@ -19,6 +19,7 @@ from app.clients.mysql_client_manager import (
     meta_mysql_client_manager,
 )
 from app.clients.qdrant_client_manager import qdrant_client_manager
+from app.clients.sqlite_client_manager import sqlite_client_manager
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
@@ -28,6 +29,7 @@ from app.repositories.qdrant.sql_example_qdrant_repository import (
     SqlExampleQdrantRepository,
 )
 from app.repositories.qdrant.term_qdrant_repository import TermQdrantRepository
+from app.repositories.sqlite.session_sqlite_repository import SessionSQLiteRepository
 from app.services.query_service import QueryService
 
 
@@ -98,6 +100,11 @@ async def get_sql_example_qdrant_repository() -> SqlExampleQdrantRepository:
     return SqlExampleQdrantRepository(qdrant_client_manager.client)
 
 
+async def get_session_repository() -> SessionSQLiteRepository:
+    """会话展示记录仓储，复用应用启动时打开的 SQLite 连接"""
+    return SessionSQLiteRepository(sqlite_client_manager.connection)
+
+
 async def get_query_service(
     meta_mysql_repository: Annotated[
         MetaMySQLRepository, Depends(get_meta_mysql_repository)
@@ -119,6 +126,9 @@ async def get_query_service(
     sql_example_qdrant_repository: Annotated[
         SqlExampleQdrantRepository, Depends(get_sql_example_qdrant_repository)
     ],
+    session_repository: Annotated[
+        SessionSQLiteRepository, Depends(get_session_repository)
+    ],
 ) -> QueryService:
     """组装一次查询所需的业务服务"""
 
@@ -132,4 +142,5 @@ async def get_query_service(
         value_es_repository=value_es_repository,
         term_qdrant_repository=term_qdrant_repository,
         sql_example_qdrant_repository=sql_example_qdrant_repository,
+        session_repository=session_repository,
     )

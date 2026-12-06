@@ -3,6 +3,7 @@
  * 负责聊天会话状态、SSE 事件消费和整体页面布局
  * 同一会话的请求都带上后端返回的 thread_id，追问由后端结合上文改写成独立问题
  * 后端反问时（clarify 事件）记下待回答的消息，下一次发送作为 resume 回答它，会话从暂停处继续
+ * 会话保存在后端的 SQLite 里：左侧列出历史会话，点击即可恢复；浏览器记住当前会话 id，刷新页面后自动恢复
  */
 import {
   Activity,
@@ -13,14 +14,16 @@ import {
   MessagesSquare,
   MessageSquarePlus,
   Server,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "./components/Composer";
 import { EmptyState } from "./components/EmptyState";
 import { MessageBubble } from "./components/MessageBubble";
-import { streamQuery } from "./lib/agentApi";
-import { cn, summarizeResult } from "./lib/format";
-import type { AgentEvent, ChatMessage, StepState } from "./types/agent";
+import { deleteSession, getSession, listSessions, streamQuery } from "./lib/agentApi";
+import { cn, formatSessionTime } from "./lib/format";
+import { applyEvent, makeId, restoreMessages } from "./lib/messages";
+import type { AgentEvent, ChatMessage, SessionSummary } from "./types/agent";
 
 const examples = [
   "2025 年各大区的支付金额，按从高到低排序",
@@ -31,23 +34,24 @@ const examples = [
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "Vite /api proxy";
 
-function makeId() {
-  return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+// 浏览器记住当前会话 id，刷新页面后自动恢复；隐私模式等读写失败时忽略，只是不能自动恢复
+const THREAD_KEY = "shopkeeper.threadId";
+
+function rememberThread(threadId: string | null) {
+  try {
+    if (threadId) localStorage.setItem(THREAD_KEY, threadId);
+    else localStorage.removeItem(THREAD_KEY);
+  } catch {
+    // 忽略
+  }
 }
 
-function upsertStep(steps: StepState[] = [], event: Extract<AgentEvent, { type: "progress" }>) {
-  const previous = steps.find((item) => item.step === event.step);
-  const next = steps.filter((item) => item.step !== event.step);
-  next.push({
-    step: event.step,
-    status: event.status,
-    updatedAt: Date.now(),
-    // 同一步骤再次进入 running 说明它在循环中被重复执行（例如 SQL 校验-修正）
-    runs: (previous?.runs ?? 0) + (event.status === "running" ? 1 : 0),
-    // 新一轮执行开始时清掉上一轮的说明
-    detail: event.status === "running" ? undefined : event.detail ?? previous?.detail,
-  });
-  return next;
+function recalledThread(): string | null {
+  try {
+    return localStorage.getItem(THREAD_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export default function App() {
@@ -58,6 +62,10 @@ export default function App() {
   const [threadId, setThreadId] = useState<string | null>(null);
   // 待回答的反问所在的消息 id；不为空时，下一次发送作为对反问的回答（resume）
   const [pendingClarifyId, setPendingClarifyId] = useState<string | null>(null);
+  // 历史会话列表；读取失败时只在列表区域提示，不影响提问
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [loadingSession, setLoadingSession] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const isStreaming = Boolean(activeController);
@@ -67,6 +75,49 @@ export default function App() {
     () => messages.filter((message) => message.role === "assistant" && message.status === "done").length,
     [messages],
   );
+
+  const refreshSessions = async () => {
+    try {
+      setSessions(await listSessions());
+      setSessionsError(null);
+    } catch (error) {
+      setSessionsError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  // 恢复一个历史会话：回放保存的事件，得到与当时一致的消息；会话不存在时回到空白页
+  const openSession = async (id: string) => {
+    if (activeController || loadingSession) return;
+    setLoadingSession(true);
+    try {
+      const detail = await getSession(id);
+      if (!detail) {
+        rememberThread(null);
+        setThreadId(null);
+        setMessages([]);
+        setPendingClarifyId(null);
+        void refreshSessions();
+        return;
+      }
+      const restored = restoreMessages(detail);
+      setMessages(restored.messages);
+      setPendingClarifyId(restored.pendingClarifyId);
+      setThreadId(id);
+      rememberThread(id);
+      setDraft("");
+    } catch (error) {
+      setSessionsError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLoadingSession(false);
+    }
+  };
+
+  // 页面加载时读取历史会话列表，并恢复上次打开的会话
+  useEffect(() => {
+    void refreshSessions();
+    const saved = recalledThread();
+    if (saved) void openSession(saved);
+  }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -121,72 +172,17 @@ export default function App() {
     const onEvent = (event: AgentEvent) => {
       if (event.type === "session") {
         setThreadId(event.thread_id);
+        rememberThread(event.thread_id);
         return;
       }
-
+      if (event.type === "clarify") {
+        setPendingClarifyId(assistantId);
+      }
+      // 与恢复历史会话共用同一个事件处理函数，保证实时看到的和恢复出来的一致
       setMessages((current) =>
-        current.map((message) => {
-          if (message.id !== assistantId) return message;
-
-          if (event.type === "progress") {
-            return {
-              ...message,
-              content: event.status === "running" ? `正在执行：${event.step}` : message.content,
-              steps: upsertStep(message.steps, event),
-            };
-          }
-
-          if (event.type === "rewrite") {
-            // 改写结果与原话相同（首轮或新话题）时不展示，避免重复
-            const changed = event.standalone_question.trim() !== query;
-            return {
-              ...message,
-              rewrite: changed
-                ? { standaloneQuestion: event.standalone_question, intent: event.intent }
-                : undefined,
-            };
-          }
-
-          if (event.type === "clarify") {
-            setPendingClarifyId(assistantId);
-            return {
-              ...message,
-              status: "done",
-              content: event.question,
-              clarify: { question: event.question, options: event.options ?? [] },
-            };
-          }
-
-          if (event.type === "answer") {
-            return { ...message, status: "done", content: event.text };
-          }
-
-          if (event.type === "result") {
-            return {
-              ...message,
-              status: "done",
-              content: summarizeResult(event.data),
-              result: event.data,
-              resultMeta: {
-                sql: event.sql,
-                truncated: event.truncated,
-                maxRows: event.max_rows,
-              },
-            };
-          }
-
-          if (event.type === "error") {
-            return {
-              ...message,
-              status: "error",
-              content: "这次查询没有成功。",
-              error: event.message,
-            };
-          }
-
-          // 未知事件类型（后端新增而前端尚未支持）直接忽略，不当作错误
-          return message;
-        }),
+        current.map((message) =>
+          message.id === assistantId ? applyEvent(message, event, query) : message,
+        ),
       );
     };
 
@@ -215,6 +211,8 @@ export default function App() {
       );
     } finally {
       setActiveController(null);
+      // 新会话出现在列表里，已有会话的更新时间和次数刷新
+      void refreshSessions();
     }
   };
 
@@ -228,7 +226,20 @@ export default function App() {
     setDraft("");
     // 开始新会话：下一次提问不带 thread_id，后端会新建会话，不再承接之前的上文
     setThreadId(null);
+    rememberThread(null);
     setPendingClarifyId(null);
+  };
+
+  const removeSession = async (id: string) => {
+    if (isStreaming) return;
+    if (!window.confirm("删除这个会话？删除后无法恢复。")) return;
+    try {
+      await deleteSession(id);
+      if (id === threadId) clearConversation();
+    } catch (error) {
+      setSessionsError(error instanceof Error ? error.message : String(error));
+    }
+    void refreshSessions();
   };
 
   // 改写有误时，把改写后的问题放回输入框，用户修改后作为完整问题重新提问
@@ -266,6 +277,55 @@ export default function App() {
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
               新会话
             </button>
+
+            <section>
+              <div className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-[0.16em] text-ink/45">
+                <MessagesSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                历史会话
+              </div>
+              {sessionsError && (
+                <div className="mb-2 px-1 text-xs leading-5 text-tomato/85">{sessionsError}</div>
+              )}
+              {sessions.length === 0 && !sessionsError && (
+                <div className="px-1 text-xs text-ink/45">还没有历史会话，提问后会出现在这里</div>
+              )}
+              <div className="space-y-1">
+                {sessions.map((session) => (
+                  <div
+                    key={session.thread_id}
+                    className={cn(
+                      "group flex items-stretch border transition",
+                      session.thread_id === threadId
+                        ? "border-moss/40 bg-white/80"
+                        : "border-transparent hover:border-ink/10 hover:bg-white/50",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      disabled={isStreaming || loadingSession}
+                      onClick={() => openSession(session.thread_id)}
+                      className="min-w-0 flex-1 px-3 py-2 text-left disabled:cursor-not-allowed"
+                      title={session.title}
+                    >
+                      <div className="truncate text-sm text-ink/80">{session.title}</div>
+                      <div className="mt-0.5 text-[11px] text-ink/45">
+                        {formatSessionTime(session.updated_at)} · {session.exchange_count} 次
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isStreaming}
+                      onClick={() => removeSession(session.thread_id)}
+                      className="px-2 text-ink/35 opacity-0 transition hover:text-tomato focus:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed"
+                      title="删除会话"
+                      aria-label="删除会话"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
 
             <section>
               <div className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-[0.16em] text-ink/45">
