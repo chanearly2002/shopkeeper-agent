@@ -218,7 +218,7 @@ shopkeeper-agent/
 ├── docker/               # Docker Compose、MySQL 初始化 SQL、ES IK 插件、数仓 SQL 快照
 ├── docs/                 # 设计文档
 ├── evals/                # 评测集、判分、评测 runner
-├── notebooks/            # 数仓探查、评测教程、评测代码精读 notebook
+├── notebooks/            # 数仓探查、评测教程、评测代码精读、评测历程复盘 notebook
 ├── frontend/             # React 前端
 ├── prompts/              # 各节点的 Prompt 模板
 ├── tests/                # 单元测试
@@ -426,18 +426,19 @@ uv run python -m evals.diagnose evals/results/glm-5.3-flash/evalfix   # 给已�
 cd frontend && pnpm lint    # 前端类型检查
 ```
 
-`notebooks/` 下有三本 notebook，依赖不在默认安装里，先运行 `uv sync --group notebook`：
+`notebooks/` 下有四本 notebook，依赖不在默认安装里，先运行 `uv sync --group notebook`：
 
 - `dw_explore.ipynb`：探查数仓，包括表与字段、指标口径速算、对账与外键自检、常见分析写法
 - `eval_tutorial.ipynb`：评测教程，讲评测的思路、判分规则、归因和回归门禁，并解读 `evals/results/glm-5.3-flash/` 里的真实评测结果
 - `eval_code_walkthrough.ipynb`：评测代码精读，逐个文件讲 `evals/` 的设计和工程手法，带着问题重读真实结果（置信区间、配对比较、失败是否独立、分数是否依赖运行日期），并列出精读中发现的评测代码问题和练习；不需要 LLM key
+- `eval_journey.ipynb`：评测历程复盘，按“遇到的问题 → 分析原因 → 解决方案”串起评测 rubric 的设计思路、尺子（判分规则、门禁、执行环境）的每次调整、题目的扩展、三个模型的单轮对照（含程序换算相对时间的配对回放和门禁复核）、复杂分析题和多轮评测，最后整理成一份 rubric 设计清单；只读已提交的结果，不需要 LLM key 和数据库
 
 架构说明、开发约定和已知问题见 [CLAUDE.md](CLAUDE.md)。
 
 ## 当前限制与规划
 
 - **会话只面向本地单人使用**：会话存在本地 SQLite 文件里，没有账号和权限隔离，也没有自动过期清理；多 worker 部署时同一会话的锁不起作用。首轮问题只对“最近”这类说不清时间长度的说法反问，其他首轮歧义不会反问。
-- **评测**：glm-5.3-flash 最初的基线是单轮 91%（原问法 96%、换问法 86%），多轮自由对话的追问轮 96%、整段对话成功率 91%。修复评测工具并做了几项快速修复（JSON 容错、“销量”术语、浏览转化率口径、禁止取数据库当前时间）后，单轮 98%、多轮自由对话全部轮次 98%（结果在 `evals/results/glm-5.3-flash/quickfix`；这几项修复针对的就是评测里的失败题，提升幅度偏乐观）。28 段多轮对话上，改进反问规则并让首轮“最近卖得怎么样”这类问题也能反问之后，teacher / free 两种模式都从 58～59/61 提升到 61/61，该问没问、不该问却问都降到 0（`evals/results/glm-5.3-flash/mt_*_clarify_*`，同样是针对失败题做的改进）。11 道复杂分析题上 `glm-5.3-flash` 为 81.8%；换成不开深度思考的 `glm-4.5-air`，原 50 题只有 38%、复杂题 13.6%，失败里很大一部分是把“今年”理解成 2024 年；小模型 `glm-4-9b`（`LLM_TEMPERATURE=0.01`）原 50 题 23%、复杂题 0%，主要错在把日期键当日期用和金额口径，结果和解读见 `notebooks/eval_tutorial.ipynb`。把问题里的相对时间改由程序换算成日期范围之后（同一份 LLM 缓存配对回放），`glm-4.5-air` 原 50 题 37% → 61%（把年份写成 2024 年 28 → 3 次）、`glm-4-9b` 23% → 36%，没有相对时间的作答基本不变；`glm-5.3-flash` 看不出效果（97% → 95%，逐条复核后真正由对变错的只有 1 次，与时间无关，另有 1 次是改动前被判分的舍入规则误判为对），门禁仍判为退化，基线暂未更新（`evals/results/<模型>/*_rt_before`、`*_rt`）；回归门禁的基线已更新为 `quickfix`（`evals/baselines/glm-5.3-flash.json`）；还没有接入 CI。评测工具已修复精读发现的问题：基线门禁给出“退化 / 需人工确认 / 通过”三档结论，只把新增的必过题失败当退化、只在共同作答上比较准确率；执行 SQL 时固定为题目的“今天”、显式设定超时上限，分数不再随跑评测的日期和数据库连接池的状态变化（详见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节）。
+- **评测**：glm-5.3-flash 最初的基线是单轮 91%（原问法 96%、换问法 86%），多轮自由对话的追问轮 96%、整段对话成功率 91%。修复评测工具并做了几项快速修复（JSON 容错、“销量”术语、浏览转化率口径、禁止取数据库当前时间）后，单轮 98%、多轮自由对话全部轮次 98%（结果在 `evals/results/glm-5.3-flash/quickfix`；这几项修复针对的就是评测里的失败题，提升幅度偏乐观）。28 段多轮对话上，改进反问规则并让首轮“最近卖得怎么样”这类问题也能反问之后，teacher / free 两种模式都从 58～59/61 提升到 61/61，该问没问、不该问却问都降到 0（`evals/results/glm-5.3-flash/mt_*_clarify_*`，同样是针对失败题做的改进）。11 道复杂分析题上 `glm-5.3-flash` 为 81.8%；换成不开深度思考的 `glm-4.5-air`，原 50 题只有 38%、复杂题 13.6%，失败里很大一部分是把“今年”理解成 2024 年；小模型 `glm-4-9b`（`LLM_TEMPERATURE=0.01`）原 50 题 23%、复杂题 0%，主要错在把日期键当日期用和金额口径，结果和解读见 `notebooks/eval_tutorial.ipynb` 和 `notebooks/eval_journey.ipynb` 第 3 节。把问题里的相对时间改由程序换算成日期范围之后（同一份 LLM 缓存配对回放），`glm-4.5-air` 原 50 题 37% → 61%（把年份写成 2024 年 28 → 3 次）、`glm-4-9b` 23% → 36%，没有相对时间的作答基本不变；`glm-5.3-flash` 看不出效果（97% → 95%，逐条复核后真正由对变错的只有 1 次，与时间无关，另有 1 次是改动前被判分的舍入规则误判为对），门禁仍判为退化，基线暂未更新（`evals/results/<模型>/*_rt_before`、`*_rt`）；回归门禁的基线已更新为 `quickfix`（`evals/baselines/glm-5.3-flash.json`）；还没有接入 CI。评测工具已修复精读发现的问题：基线门禁给出“退化 / 需人工确认 / 通过”三档结论，只把新增的必过题失败当退化、只在共同作答上比较准确率；执行 SQL 时固定为题目的“今天”、显式设定超时上限，分数不再随跑评测的日期和数据库连接池的状态变化（详见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节）。
 - **生产化能力**：权限控制、多租户、查询缓存、限流、监控告警等暂未涉及。
 
 开源项目借鉴评估、多轮问数（基于 LangGraph checkpointer）方案和后续路线见 [docs/design/borrowing-and-roadmap.md](docs/design/borrowing-and-roadmap.md)。
