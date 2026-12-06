@@ -11,7 +11,8 @@
 - 基础设施（`docker/docker-compose.yaml`）：MySQL 8（`meta` 元数据库 + `dw` 教学数仓）、Qdrant、Elasticsearch 8.19 + IK 分词、Kibana、TEI Embedding（`bge-large-zh-v1.5`，1024 维）
 - 本仓库基于 `didilili/shopkeeper-agent` 二次开发，只有 `main` 分支；上游的教程章节分支不在这里
 - 有单元测试（`tests/`）、业务口径陷阱评测集、多轮追问评测集与评测 runner（`evals/`），还没有 CI；代码注释、日志、Prompt、前端文案全部是中文
-- 设计文档：`docs/design/dw-schema-v2.md`（数仓）、`eval-and-multiturn.md`（评测与多轮初版方案）、`borrowing-and-roadmap.md`（开源借鉴评估、多轮 checkpointer 方案与实施进度、后续路线，**最新**）
+- 设计文档：`docs/design/dw-schema-v2.md`（数仓）、`eval-and-multiturn.md`（评测与多轮初版方案）、`borrowing-and-roadmap.md`（开源借鉴评估、多轮 checkpointer 方案与实施进度、后续路线）、`session-and-clarify.md`（会话持久化、前端历史会话、反问能力改进，**最新**）
+- 定位是本人本地使用（含 Windows + Docker）：不考虑多用户、账号和权限隔离；会话持久化在本地 SQLite 文件 `data/agent.sqlite`（已 gitignore，删掉即清空全部历史）
 
 ## 常用命令
 
@@ -25,7 +26,7 @@ uv run python -m app.scripts.export_dw_sql     # 导出固定 SQL 快照 docker/
 gunzip -c docker/snapshot/dw_snapshot.sql.gz | docker exec -i mysql mysql -uroot -pdili123   # 不用 Python 直接导入同样的数据
 uv run python -m app.scripts.build_meta_knowledge -c conf/meta_config.yaml   # 构建元数据知识库（幂等，可重复运行；同时写入业务术语和 conf/sql_examples.yaml 的示例）
 uv run python -m app.scripts.build_meta_knowledge -c conf/meta_config.yaml --reset  # 先清空全部知识库再构建
-uv run fastapi dev main.py                     # 启动后端，POST http://127.0.0.1:8000/api/query
+uv run fastapi dev main.py                     # 启动后端，POST http://127.0.0.1:8000/api/query；会话列表 GET /api/sessions（首次启动自动建 data/agent.sqlite）
 
 uv run ruff check --fix .                      # lint（规则 E/F/I，忽略 E501）
 uv run ruff format .                           # 格式化（行宽 88）
@@ -69,6 +70,7 @@ Embedding 模型需要先下载到挂载目录（已被 gitignore）：
 | --- | --- | --- |
 | 离线：元数据知识库构建 | `app/scripts/build_meta_knowledge.py` | `MetaKnowledgeService.build()` 读取 `conf/meta_config.yaml` |
 | 在线：自然语言问数 | `main.py` → `app/api/routers/query_router.py` | `QueryService.query()` 按 `thread_id` 驱动 `app/agent/session_graph.py`，其中 `run_pipeline` 调用单轮图 `app/agent/graph.py` |
+| 在线：历史会话 | `main.py` → `app/api/routers/session_router.py` | `SessionSQLiteRepository` 读写展示记录，删除时连同检查点一起删 |
 
 离线构建把 `meta_config.yaml` 里声明的表/字段/指标/术语，以及 `conf/sql_examples.yaml` 的已验证问答示例写入三处（构建前先用 `validate_meta_config` 检查：外键必须有 `ref` 且指向存在的字段、指标依赖的字段必须存在，不通过直接报错，不会清库）：
 
@@ -85,7 +87,7 @@ Embedding 模型需要先下载到挂载目录（已被 gitignore）：
 api (router/schemas/dependencies/lifespan)
   └─ services (QueryService / MetaKnowledgeService)
        ├─ agent (graph / state / context / nodes / llm)
-       └─ repositories (mysql/meta, mysql/dw, qdrant, es)
+       └─ repositories (mysql/meta, mysql/dw, qdrant, es, sqlite)
             ├─ clients (*_client_manager：模块级单例，显式 init()/close())
             ├─ models (SQLAlchemy ORM，仅 meta 库)  ←mappers→  entities (dataclass 业务实体)
             └─ conf (OmegaConf + dataclass，导入即加载)
@@ -94,6 +96,7 @@ api (router/schemas/dependencies/lifespan)
 - Repository 之上只流转 `entities`，ORM 模型不出仓储层，转换走 `repositories/mysql/meta/mappers/`
 - 事务边界由 Service 决定（`async with repo.session.begin()`），Repository 的 `save_*` 只 `add_all` / `merge`，不提交
 - 客户端是应用级单例（`lifespan` 里 init/close）；MySQL Session 是请求级（`dependencies.py` 用 `Depends` 组装），Repository 每次请求新建
+- SQLite（`app/clients/sqlite_client_manager.py`）打开同一个文件的两个连接并开启 WAL：一个给 `AsyncSqliteSaver`（检查点，自己管理事务），一个给 `SessionSQLiteRepository`（展示记录，写完即提交），避免一个连接上交错的事务互相提交对方的半截写入。`lifespan` 里 `init()` → `ensure_schema()` → `use_checkpointer(saver)` 编译带持久化的会话图
 
 ### 多轮会话图（`app/agent/session_graph.py`）
 
@@ -102,12 +105,13 @@ START ─ contextualize ─┬─(clarify)────────────�
                        ├─(result_qa 且有 last_result)─ answer_from_result ─┬─(答出)───► remember ─ END
                        │                                                  └─(答不了)─► run_pipeline
                        └─(其他)──────────────────────────────────────────────────────► run_pipeline ─► remember
-checkpointer（InMemorySaver）按 thread_id 保存，也是 interrupt 暂停 / 恢复的前提
+checkpointer 按 thread_id 保存，也是 interrupt 暂停 / 恢复的前提：
+HTTP 服务用 AsyncSqliteSaver（data/agent.sqlite），调试脚本和多轮评测用进程内的 InMemorySaver
 ```
 
 | 节点 | 做什么 |
 | --- | --- |
-| `contextualize` | 每轮先清空本轮字段（sql / result_preview / error / answer）；结合最近 `conversation.history_turns` 轮历史，把本轮输入改写成独立问题并判断意图（`new` / `followup` / `result_qa` / `clarify`，常量在 `app/core/conversation.py`），非 clarify 时发 `rewrite` 事件；**首轮默认跳过 LLM**（`conversation.contextualize_first_turn` 打开后首轮也改写，才能对首轮反问）；用户回答过反问时把回答以“（补充：……）”拼在原话后再改写，且不允许再次 clarify；LLM 输出不合法时退回“原话当新问题”并发 `status: error`，不中断。同时确定会话的 `today` |
+| `contextualize` | 每轮先清空本轮字段（sql / result_preview / error / answer）；结合最近 `conversation.history_turns` 轮历史，把本轮输入改写成独立问题并判断意图（`new` / `followup` / `result_qa` / `clarify`，常量在 `app/core/conversation.py`），非 clarify 时发 `rewrite` 事件；**首轮默认跳过 LLM**，例外是 `needs_first_turn_check`（`app/core/conversation.py`）为真的首轮——有“最近 / 近期 / 这段时间 / 一段时间”这类没给长度的时间说法、又没有任何明确时间（年份、今年 / 去年、本月、N 月、本周、Q1、最近 N 天、近三个月、半年等），才多花一次调用让模型判断要不要反问（`conversation.contextualize_first_turn` 打开后所有首轮都改写）；用户回答过反问时把回答以“（补充：……）”拼在原话后再改写，且不允许再次 clarify，此时即使判为 `new` 也采用模型合并后的问题（`parse_rewrite(..., clarified=True)`，否则“（补充：……）”会原样进入单轮流程）；LLM 输出不合法时退回“原话当新问题”并发 `status: error`，不中断。同时确定会话的 `today` |
 | `ask_clarification` | `interrupt({"question", "options"})` 暂停；`Command(resume=回答)` 恢复后写 `clarification`、`clarified=True`，回到 `contextualize`。恢复时本节点会**重新执行**，`interrupt()` 之前的代码跑两次（分属提问和回答两个请求的事件流） |
 | `answer_from_result` | `result_qa` 且 `last_result` 存在时，用上一轮完整结果（≤ `conversation.answer_max_rows` 行、未截断）让 LLM 直接回答（JSON `{answerable, answer}`），发 `answer` 事件；答不了、格式不对或报错时 `answer=None`，退回 `run_pipeline` |
 | `run_pipeline` | 以 `standalone` 和 `today` 调用单轮图（`stream_mode=["custom","values"]`），原样转发单轮图的事件；`followup` 时把最近一条有 SQL 的轮次的问题和 SQL 作为 `reference` 传给 `generate_sql`；结果不大时整份写进 `last_result`；单轮流程抛异常时发 `error` 事件、把错误记进本轮，**不向外抛**，会话照常进入 `remember` |
@@ -118,7 +122,16 @@ checkpointer（InMemorySaver）按 thread_id 保存，也是 interrupt 暂停 / 
 - 会话历史里每轮只存结果预览（`summarize_result`：列名、行数、前 `conversation.result_preview_rows` 行，值转成基础类型）；完整结果只保留最近一次查库的（`last_result`），给 `answer_from_result` 用
 - **参考 SQL 不改变单轮提示词**：`generate_sql.prompt` 里 `{reference}` 紧挨在示例和任务要求之间，为空串时提示词与原来逐字节相同，单轮基线和 LLM 缓存都不受影响（已用缓存验证 52/52 命中）
 - 会话停在反问处时：带 `resume` 的请求从暂停处恢复；不带 `resume` 的新问题会丢弃这次反问、从 START 开始新的一轮；没有待回答的反问却带了 `resume` 时，`QueryService` 先用 `aget_state` 检查并返回错误事件（否则图会以空输入运行而报错）
-- 客户端中途断开时本轮不会进入 `remember`，检查点停在 `run_pipeline` 之前；下一次带新输入调用会从 START 重新开始，不需要清理
+- 客户端中途断开时本轮不会进入 `remember`，检查点停在 `run_pipeline` 之前；下一次带新输入调用会从 START 重新开始，不需要清理；断开的这次请求也不写展示记录
+- 反问规则（`prompts/contextualize_question.prompt`）：没给长度的时间说法（“最近”“这段时间”），即使上文有明确时间也要反问；“它 / 这个 / 那个”默认指最近一轮的对象，只有**最近一轮的结果里**有多个候选、用户又没说是哪一个时才反问，更早轮次里出现过的对象不算候选；比较基准不明确时反问。few-shot 统一用 2024 年、与评测题不同的实体
+
+### 会话持久化与历史会话
+
+- **检查点**：`AsyncSqliteSaver` 写在 `conversation.sqlite_path`（默认 `data/agent.sqlite`，相对路径按项目根目录解析，启动时自动建目录）。服务重启后会话还在，停在反问处的会话也能接着回答。没有自动过期，删除会话时用 `adelete_thread` 删掉全部检查点
+- **展示记录**：检查点是给图恢复执行用的（序列化二进制、一轮好几份、结果只留 5 行预览），不适合渲染页面。同一个 SQLite 文件里另有两张表，由 `QueryService` 在请求**正常结束**时写入：`chat_session (thread_id, title, created_at, updated_at, exchange_count)`、`chat_exchange (thread_id, seq, user_text, is_resume, payload_json, created_at)`。一次请求 = 一条 exchange，`payload_json` 是这次推给前端的事件序列（`app/core/session_record.py` 的 `compact_events`：去掉 `session` 事件，结果行最多 `conversation.saved_result_rows` 行、超出时加 `saved_truncated: true`，取值按 SSE 同样的 `json.dumps(default=str)` 规则转换，恢复出来的表格与当时逐字相同）。`created_at` 是请求开始的时间，`updated_at` 是写入时间；标题取第一个问题（`exchange_title`）
+- **前端恢复**：`frontend/src/lib/messages.ts` 的 `applyEvent` 是实时渲染和历史回放共用的事件处理函数，`restoreMessages` 逐条回放保存的事件，并根据接口返回的 `pending_clarify` 恢复未回答的反问卡片。`localStorage`（键 `shopkeeper.threadId`，读写都包 try/catch）记住当前会话，刷新页面后自动恢复；会话已被删除时回到空白页
+- **并发**：`QueryService` 按 `thread_id` 加 `asyncio.Lock`，同一会话的请求排队执行（本地单进程足够）
+- 调试脚本 `uv run python -m app.agent.session_graph` 和多轮评测用模块级的 `session_graph`（`InMemorySaver`），不会写进历史会话；HTTP 服务通过 `get_session_graph()` 取持久化版本
 
 ### 单轮问数图（`app/agent/graph.py`）
 
@@ -146,7 +159,7 @@ extract_keywords ─┬─ recall_column    ─┐
 | `correct_sql` | 带完整上下文 + 报错做最小修正，覆盖 `sql`，`correct_attempts + 1`，然后回到 `validate_sql` | LLM |
 | `run_sql` | 只读校验后执行，最多 `agent.max_result_rows` 行、超时 `agent.max_execution_ms`；结果写回 `result` / `truncated` 并发 `result` 事件 | DW MySQL |
 
-一次查询约 6 次 LLM 调用（3 次检索词扩展、2 次过滤、1 次生成），每次修正再加 1 次（`recall_knowledge` 不调 LLM）；多轮会话中第 2 轮起再加 1 次改写；基于上一轮结果直接回答的轮次只有 2 次（改写 + 回答），反问的轮次在用户回答后再改写一次。
+一次查询约 6 次 LLM 调用（3 次检索词扩展、2 次过滤、1 次生成），每次修正再加 1 次（`recall_knowledge` 不调 LLM）；多轮会话中第 2 轮起再加 1 次改写（首轮只有带模糊时间的问题才改写）；基于上一轮结果直接回答的轮次只有 2 次（改写 + 回答），反问的轮次在用户回答后再改写一次。
 
 `today`：State 里的 `today`（接口可选字段）优先，其次 `agent.today` 配置，最后真实日期。多轮会话里首轮确定后整段会话沿用（存在 `SessionState.today`），请求显式传入时覆盖。
 
@@ -171,7 +184,15 @@ extract_keywords ─┬─ recall_column    ─┐
 {"type": "error", "message": "..."}
 ```
 
-`session` 总是第一条；前端收到后保存 `thread_id`，之后的请求都带上它，“新会话”按钮清空它。收到 `clarify` 时前端记下待回答的消息，下一次发送（点选项或直接输入）作为 `resume`；点“跳过”则下一次发送作为新问题。一轮结束时只会有 `result`、`answer`、`clarify`、`error` 之一
+`session` 总是第一条；前端收到后保存 `thread_id`（同时写进 `localStorage`），之后的请求都带上它，“新会话”按钮清空它。收到 `clarify` 时前端记下待回答的消息，下一次发送（点选项或直接输入）作为 `resume`；点“跳过”则下一次发送作为新问题。一轮结束时只会有 `result`、`answer`、`clarify`、`error` 之一
+
+历史会话接口（`app/api/routers/session_router.py`，`thread_id` 校验规则同上；前端调用在 `agentApi.ts` 的 `listSessions` / `getSession` / `deleteSession`）：
+
+| 接口 | 返回 |
+| --- | --- |
+| `GET /api/sessions` | `{"sessions": [{thread_id, title, created_at, updated_at, exchange_count}]}`，按最近更新排序 |
+| `GET /api/sessions/{thread_id}` | 会话信息 + `exchanges`（`[{seq, user_text, is_resume, events, created_at}]`）+ `pending_clarify`（停在反问处时为 `{question, options}`，否则 `null`，从检查点判断）；不存在时 404 |
+| `DELETE /api/sessions/{thread_id}` | `{"deleted": bool}`，删除展示记录和全部检查点 |
 
 `step` 的**中文名就是协议的一部分**（会话图的步骤是“理解问题”“反问澄清”“基于结果回答”）：`frontend/src/components/StepRail.tsx` 里的 `nodes` 数组按这个字符串匹配节点状态，坐标和连线（`connectors`）也是手写的。前端 `upsertStep` 按步骤名记录最新状态，并统计进入 `running` 的次数（循环中的步骤显示 `×N`）。前端类型定义在 `frontend/src/types/agent.ts`，解析在 `frontend/src/lib/agentApi.ts`。
 
@@ -214,7 +235,8 @@ extract_keywords ─┬─ recall_column    ─┐
 - **新增图节点**：`app/agent/nodes/<node>.py` → `graph.py` 注册节点和边 → 需要的新状态加到 `state.py` → 新外部依赖加到 `context.py`、`api/dependencies.py`、`services/query_service.py`，以及 `graph.py` 末尾的本地调试代码 → `StepRail.tsx` 的 `nodes` / `connectors` 加上同名步骤（否则前端不显示该步骤）。要在 `run_sql` 之后接节点（总结、图表等），直接读 `state["result"]`
 - **新增 SSE 事件类型**：节点里 `writer({...})` → `frontend/src/types/agent.ts` 的 `AgentEvent` → `App.tsx` 的 `onEvent`（未识别的事件类型会被忽略，只有 `type: error` 才显示为失败）
 - **会话图加节点 / 分支**：`app/agent/nodes/<node>.py`（参数类型是 `SessionState`）→ `session_graph.py` 的 `build_session_graph` → 新的本轮字段加到 `SessionState` 并保证每轮覆盖 → `StepRail.tsx`。意图取值改动同步 `app/core/conversation.py` 的 `INTENTS`、`prompts/contextualize_question.prompt`、`frontend/src/types/agent.ts` 的 `Intent` 和 `MessageBubble.tsx` 的 `intentLabels`
-- **新增多轮评测题**：加到 `evals/datasets/multiturn.yaml`（第 2 轮起必须有 `gold_intent`、`gold_standalone`，`trap_sql` 一般是“没有正确承接上文”的写法）→ `uv run python -m evals.check_dataset -d evals/datasets/multiturn.yaml --per-category 0` → `uv run pytest`（`tests/test_eval_dataset.py` 固定了 20 段对话）。改写 Prompt 的 few-shot 示例与评测题不要用相同的实体和年份（示例用 2024 年）
+- **新增多轮评测题**：加到 `evals/datasets/multiturn.yaml`（第 2 轮起必须有 `gold_intent`、`gold_standalone`，`trap_sql` 一般是“没有正确承接上文”的写法）→ `uv run python -m evals.check_dataset -d evals/datasets/multiturn.yaml --per-category 0` → `uv run pytest`（`tests/test_eval_dataset.py` 固定了 28 段对话）。首轮也可以标注 `gold_intent: clarify`（首轮反问，要同时给 `clarify_reply`）。改写 Prompt 的 few-shot 示例与评测题不要用相同的实体和年份（示例用 2024 年）
+- **历史会话 / 展示记录**：要保存的新事件类型不用改后端（事件序列原样保存）；前端 `applyEvent`（`frontend/src/lib/messages.ts`）同时负责实时渲染和回放，新事件只改这一处。展示表的结构在 `app/repositories/sqlite/session_sqlite_repository.py` 的 `SCHEMA`（`create table if not exists`，没有迁移；改表结构时要么兼容旧文件，要么提示删掉 `data/agent.sqlite`）
 - **数仓加表/字段/指标**：改 `docker/mysql/dw.sql` → 改 `app/scripts/dw_generator.py` 生成对应数据 → 改 `conf/meta_config.yaml`（外键加 `ref`）→ 跑 `generate_dw_data`（会按 dw.sql 重建表）→ 重跑知识库构建（删除了表或指标时加 `--reset`）→ `export_dw_sql` 重新导出快照（同步更新 `docker/snapshot/README.md` 的关系表）→ `uv run pytest`
 - **新增复杂分析题**：加到 `evals/datasets/analytics.yaml`（字段同 traps.yaml，每类 1 题，不按类别固定题数）→ `uv run python -m evals.check_dataset -d evals/datasets/analytics.yaml --per-category 0` → `uv run pytest`（`tests/test_eval_dataset.py` 固定了 11 题；`tests/test_sql_lint.py` 要求全部评测集的标准 SQL 都不被语义检查误报）
 - **新增评测题**：加到 `evals/datasets/traps.yaml`（字段说明见文件头）→ 每题必须有 `gold_sql` 和一条典型错误写法 `trap_sql` → `uv run python -m evals.check_dataset` 确认错误写法的结果与标准答案不同、保留两位小数后仍可区分 → `uv run pytest`（每类题数在 `tests/test_eval_dataset.py` 里固定为 5，增加题数时同步修改）
@@ -239,8 +261,8 @@ extract_keywords ─┬─ recall_column    ─┐
   - **错在哪一环**（`--diagnose`，只对答错的单轮作答，答题全部结束后串行做，每次失败多 3 次以上 LLM 调用）：`evals/diagnose.py` 从生成节点开始重新生成三次——对照（原上下文、临时关掉全局 LLM 缓存）、理想上下文（标准 SQL 用到的表的全部字段 + 题目标注的指标）、不过滤（合并节点的全部候选）；`infer_stage`：对照答对为“不稳定”，否则理想上下文答错为“生成”，理想上下文答对时不过滤也对为“过滤”、仍错为“召回”。局限：每组只采样一次；理想上下文来自标准 SQL，本身带有答案的信息（如没有商品表就不会按商品拆分），对有歧义的题会偏向判成“过滤 / 召回”
   - 原来的 `stage`（召回遗漏 → 过滤误删 → SQL 不可执行 → 结果不符）保留，只作参考：它依赖 `expect` 标注，`expect` 标的是某一种写法需要的表，会误报
 - `evals/datasets/analytics.yaml`：11 道复杂分析题（帕累托累计占比、分组 Top N、环比、7 日移动平均、年内累计、类目占比、首购用户贡献、同期群逐月复购、连续 3 天支付、订单金额中位数、相邻两次支付间隔），都要用到窗口函数、CTE 或子查询；错误写法是分析师常犯的（窗口没分区、取数范围不够让 LAG / 移动平均缺数据、同期群混入老用户、只数天数不判断连续、用平均值代替中位数）。与 traps.yaml 分开，原有基线不受影响。这些错误目前没有对应的通用变异算子，归因时落在“本题陷阱”
-- `evals/datasets/multiturn.yaml`：22 段对话（省略、追加条件、换维度 / 下钻、引用上一轮结果、纠正口径、新话题、需要反问），48 轮；第 2 轮起标注 `gold_intent` / `gold_standalone`。`result_qa` 轮另有 `gold_answer_contains`（直接回答时回答里必须出现的内容，`check_dataset` 会确认它们出现在标准结果里），Agent 退回查库时仍按 `gold_sql` 判分；`clarify` 轮另有 `clarify_reply`（扮演用户回答反问），`gold_standalone` / `gold_sql` 是澄清之后的问题和答案
-- `evals/multiturn.py`（`--multiturn teacher|free`）：用会话图逐轮作答，`subgraphs=True` 捕获单轮图节点输出做归因，意图判断错误归为“意图错误”（意图按第一次判断计，衡量该不该反问）。会话停在反问处时用 `clarify_reply` 恢复（不该问却问了时用默认回答“按你的理解直接查询”）。`teacher` 每轮新开会话、用标准答案（含标准 SQL 执行结果的预览，以及上一轮完整结果 `last_result`）填充历史；`free` 用同一个 thread_id。汇总 `summarize_dialogs`：意图准确率、追问轮准确率、整段对话成功率，`accuracy` / `per_case`（`id#轮次`）与单轮同名，可复用基线比较
+- `evals/datasets/multiturn.yaml`：28 段对话（省略、追加条件、换维度 / 下钻、引用上一轮结果、纠正口径、新话题，5 段该反问 `clarify`、3 段不该反问 `no_clarify`），61 轮；第 2 轮起标注 `gold_intent` / `gold_standalone`，首轮该反问时也标注（`mt_clarify_03`）。该反问的 5 段：追问里“最近”替换上文的明确时间（`01`、`04`）、最近一轮结果里有多个候选时说“那个”（`02`、`05`）、首轮“最近卖得怎么样”（`03`）；不该反问的 3 段：历史里先后出现两个品牌时说“它”（默认最近一轮）、“同比”（基准明确）、“只看本月”（时间明确）。`result_qa` 轮另有 `gold_answer_contains`（直接回答时回答里必须出现的内容，`check_dataset` 会确认它们出现在标准结果里），Agent 退回查库时仍按 `gold_sql` 判分；`clarify` 轮另有 `clarify_reply`（扮演用户回答反问），`gold_standalone` / `gold_sql` 是澄清之后的问题和答案
+- `evals/multiturn.py`（`--multiturn teacher|free`）：用会话图逐轮作答，`subgraphs=True` 捕获单轮图节点输出做归因，意图判断错误归为“意图错误”（意图按第一次判断计，衡量该不该反问）。会话停在反问处时用 `clarify_reply` 恢复（不该问却问了时用默认回答“按你的理解直接查询”）。`teacher` 每轮新开会话、用标准答案（含标准 SQL 执行结果的预览，以及上一轮完整结果 `last_result`）填充历史；`free` 用同一个 thread_id。汇总 `summarize_dialogs`：意图准确率（第 2 轮起的全部轮次，加上首轮里该反问或实际反问了的轮次）、意图混淆（`clarify→followup` / `clarify→new` 是该问没问，`followup→clarify` 是不该问却问了）、追问轮准确率、整段对话成功率，`accuracy` / `per_case`（`id#轮次`）与单轮同名，可复用基线比较
 - 单轮 runner 仍直接调用单轮图（不经过会话图），单轮基线不受多轮改造影响；单轮模式会跳过多轮题
 - `notebooks/eval_tutorial.ipynb`：评测教程（思路、判分规则演示、在库自检、单题追踪、归因、真实结果解读、Windows 差异附录）。第 9～10 节读取 `evals/results/glm-5.3-flash/`
 - `notebooks/eval_code_walkthrough.ipynb`：评测代码精读（逐文件讲设计取舍、用小实验找判分器漏洞、带着问题重读真实结果、问题清单与练习）。用 `ast` 从源文件取代码展示，不导入 `app.conf.app_config`、不需要 LLM key；第 4 节和 10.5 节连数仓，连不上时跳过。改了 `evals/` 的函数名要同步检查它
@@ -276,12 +298,13 @@ extract_keywords ─┬─ recall_column    ─┐
 - 关联路径补全只在候选表“不连通”时才加表；若召回已经带进了经由维度表的关联（如同时召回了 `dim_shop` 和 `dim_sku`），是否扇出取决于模型按 `ref` 写 JOIN 的质量
 - 生成数据的用户只有 3000 个，人均订单多，浏览转化率、复购率明显高于真实业务，只适合检验 SQL 写法，不代表真实水平
 - 请求级 `AsyncSession` 不支持并发使用。目前并行的 `recall_*` 节点不碰 MySQL 所以没问题；新增会访问 MySQL 的并行节点时要注意
-**多轮（步骤 1～5 已完成，见 `borrowing-and-roadmap.md` 4.9、4.10）**
-- 会话存在进程内的 `InMemorySaver`：服务重启即丢失（包括停在反问处、尚未回答的会话）；每轮会写多个包含完整历史的检查点，会话越长、越多，内存占用越大，没有过期清理。持久化（第 6 步）暂缓：要新增检查点存储（SQLite 文件或独立的 MySQL 库），需要先确认
+**多轮（步骤 1～5 见 `borrowing-and-roadmap.md` 4.9、4.10；持久化、历史会话、反问改进见 `session-and-clarify.md`）**
+- 会话持久化在本地 SQLite（`data/agent.sqlite`）：每轮会写几份包含完整历史的检查点，文件只增不减，没有自动过期，靠前端删除会话或直接删文件清理。`AsyncSqliteSaver` 和展示表都只适合单进程（本地就是单进程）；`thread_id` 锁是进程内的 `asyncio.Lock`，多 worker 部署时不起作用
+- 检查点和展示记录分开写：检查点每一步都写，展示记录在请求正常结束时才写。客户端中途断开时检查点停在本轮之前、展示记录也没有这一轮，两者一致；但如果服务在写展示记录前崩溃，可能出现检查点里有这一轮、页面上看不到的情况（下一轮改写仍会引用它）
+- 展示记录只保存每次结果的前 `conversation.saved_result_rows`（200）行；恢复后基于结果的直接回答仍用检查点里的 `last_result`，不受这个上限影响
 - 直接回答里的计算（差值、占比）由 LLM 完成，没有程序校验，可能算错；评测只检查回答里有没有关键内容
-- 首轮默认不经过改写节点，所以首轮问题不会反问（`conversation.contextualize_first_turn` 可打开，代价是每个首轮多一次 LLM 调用）
-- 同一个 `thread_id` 的并发请求没有加锁（前端在流式期间禁用发送）；两个请求交错会让历史错乱
-- 前端消息列表仍只在浏览器内存里，刷新后后端会话还在但页面看不到历史；没有会话列表接口
+- 首轮是否走改写节点由 `needs_first_turn_check` 的正则粗筛决定：只认时间类的模糊说法，其他首轮的歧义（如“那个品牌”）仍不会反问；正则没覆盖到的明确时间写法会多一次 LLM 调用（只是多花钱，模型仍可判断为不反问）
+- 前端没有在窄屏（< lg）下显示历史会话侧栏
 - 改写只看最近 3 轮且结果只有前 5 行：引用“第 8 名”这类预览之外的行会改写失败
 - 改写失败（LLM 输出不是 JSON）时按原话当新问题处理，追问会被当作独立问题查询，可能查出与预期不同的结果；前端“理解问题”步骤会显示失败原因
 - 权限控制、多租户、查询缓存、限流、监控告警等生产化能力尚未涉及（README“当前限制与规划”一节）
@@ -294,3 +317,4 @@ extract_keywords ─┬─ recall_column    ─┐
 - ES 的 IK 插件 zip 必须和 ES 版本完全一致（当前 8.19.10）
 - TEI：`bge-large-zh-v1.5` 只有 `pytorch_model.bin`、没有 ONNX，启动日志里的 `Could not start ORT backend` 是正常的，会退回 candle 后端（一批最多 4 条）。`MAX_CONCURRENT_REQUESTS` 不能设太小：原来的 16 会在知识库构建一次发 20 条时让 TEI 队列溢出 panic 并重启（构建报 `Server disconnected`），现为 512。单次请求最多 32 条（TEI 默认），超过返回 413
 - 模型下载：`hf download` 的大文件走 `us.aws.cdn.hf.co`，网络有白名单时要一并放行
+- 会话 SQLite 开了 WAL，`data/` 下除了 `agent.sqlite` 还会有 `agent.sqlite-wal` / `-shm`，清空历史时三个一起删。Windows 上服务运行期间文件被占用删不掉，要先停掉后端；`aiosqlite` 和 `langgraph-checkpoint-sqlite` 是纯 Python，Windows 可用

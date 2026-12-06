@@ -1,7 +1,8 @@
 """会话持久化的测试：展示记录的整理（纯函数）和 SQLite 仓储的读写"""
 
 import asyncio
-from datetime import date
+import json
+from datetime import date, datetime
 from decimal import Decimal
 
 import aiosqlite
@@ -40,15 +41,29 @@ def test_compact_events_drops_session_and_caps_rows():
     events = compact_events(EVENTS, max_rows=2)
     assert [e["type"] for e in events] == ["progress", "rewrite", "result"]
     result = events[-1]
-    # 只保留前 2 行，并转成可 JSON 序列化的基础类型
+    # 只保留前 2 行，取值与实时推送（json.dumps(default=str)）时完全相同
     assert result["data"] == [
-        {"日期": "2025-12-01", "销售额": 12.5},
-        {"日期": "2025-12-02", "销售额": 8},
+        {"日期": "2025-12-01", "销售额": "12.50"},
+        {"日期": "2025-12-02", "销售额": "8"},
     ]
     assert result["saved_truncated"] is True
     # 没超过上限时不加标记，原事件不被修改
     assert "saved_truncated" not in compact_events(EVENTS, max_rows=10)[-1]
     assert EVENTS[-1]["data"][0]["销售额"] == Decimal("12.50")
+
+
+def test_saved_values_match_sse():
+    row = {
+        "金额": Decimal("9931711.70"),
+        "时间": datetime(2025, 12, 1, 10, 0),
+        "人数": 3,
+        "比例": 0.25,
+        "名称": "华东",
+        "空": None,
+    }
+    sent = json.loads(json.dumps(row, ensure_ascii=False, default=str))
+    saved = compact_events([{"type": "result", "data": [row]}], max_rows=10)
+    assert saved[0]["data"] == [sent]
 
 
 def test_title_and_outcome():
@@ -77,7 +92,13 @@ def test_repository_roundtrip(tmp_path):
             assert (
                 await repo.add_exchange("a", "第二个问题", "第二个问题", False, []) == 2
             )
-            await repo.add_exchange("b", "另一个会话", "另一个会话", False, [])
+            # 记录时间取请求开始时；会话的更新时间是写入时
+            await repo.add_exchange(
+                "b", "另一个会话", "另一个会话", False, [], "2000-01-01T08:00:00"
+            )
+            (b_exchange,) = await repo.get_exchanges("b")
+            assert b_exchange["created_at"] == "2000-01-01T08:00:00"
+            assert (await repo.get_session("b"))["updated_at"] > "2000-01-01T08:00:00"
 
             sessions = await repo.list_sessions()
             # 最近更新的在前；同一秒内按写入顺序
