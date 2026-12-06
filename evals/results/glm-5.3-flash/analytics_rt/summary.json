@@ -1,0 +1,126 @@
+{
+  "meta": {
+    "run_id": "20261206-124846",
+    "predictor": "agent",
+    "dataset": "evals/datasets/analytics.yaml",
+    "examples": true,
+    "semantic_check": true,
+    "llm_model": "glm-5.3-flash",
+    "llm_thinking": null,
+    "diagnose": false,
+    "llm_cache": {
+      "hits": 96,
+      "misses": 36
+    },
+    "note": "默认配置（glm-5.3-flash），--paraphrases；程序换算相对时间之后（第二版提示：不写具体字段名），与 analytics_rt_before 用同一份 LLM 缓存配对回放"
+  },
+  "total": 22,
+  "passed": 19,
+  "accuracy": 0.8636,
+  "must_pass_failed": [],
+  "by_category": {
+    "cohort": {
+      "total": 2,
+      "passed": 1,
+      "accuracy": 0.5
+    },
+    "consecutive": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    },
+    "first_purchase": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    },
+    "interval": {
+      "total": 2,
+      "passed": 1,
+      "accuracy": 0.5
+    },
+    "median": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    },
+    "moving_window": {
+      "total": 2,
+      "passed": 1,
+      "accuracy": 0.5
+    },
+    "pareto": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    },
+    "period_compare": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    },
+    "running_total": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    },
+    "share": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    },
+    "topn_group": {
+      "total": 2,
+      "passed": 2,
+      "accuracy": 1.0
+    }
+  },
+  "by_difficulty": {
+    "hard": {
+      "total": 18,
+      "passed": 15,
+      "accuracy": 0.8333
+    },
+    "medium": {
+      "total": 4,
+      "passed": 4,
+      "accuracy": 1.0
+    }
+  },
+  "failure_stages": {
+    "过滤误删": 2,
+    "结果不符": 1
+  },
+  "avg_llm_calls": 6.0,
+  "avg_tokens": 21741.8,
+  "avg_seconds": 82.7,
+  "lint_flagged": 0,
+  "error_types": {
+    "未匹配（见结构差异）": 3
+  },
+  "diagnosed_stages": {},
+  "per_case": {
+    "pareto_01#question": true,
+    "pareto_01#paraphrase_1": true,
+    "topn_group_01#question": true,
+    "topn_group_01#paraphrase_1": true,
+    "mom_01#question": true,
+    "mom_01#paraphrase_1": true,
+    "moving_avg_01#question": true,
+    "moving_avg_01#paraphrase_1": false,
+    "running_total_01#question": true,
+    "running_total_01#paraphrase_1": true,
+    "share_01#question": true,
+    "share_01#paraphrase_1": true,
+    "first_purchase_01#question": true,
+    "first_purchase_01#paraphrase_1": true,
+    "cohort_01#question": true,
+    "cohort_01#paraphrase_1": false,
+    "consecutive_01#question": true,
+    "consecutive_01#paraphrase_1": true,
+    "median_01#question": true,
+    "median_01#paraphrase_1": true,
+    "interval_01#question": false,
+    "interval_01#paraphrase_1": true
+  }
+}

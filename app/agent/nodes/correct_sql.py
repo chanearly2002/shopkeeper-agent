@@ -45,6 +45,7 @@ async def correct_sql(state: DataAgentState, runtime: Runtime[DataAgentContext])
                 "table_infos",
                 "metric_infos",
                 "date_info",
+                "time_ranges",
                 "db_info",
                 "query",
                 "terms",
@@ -66,6 +67,8 @@ async def correct_sql(state: DataAgentState, runtime: Runtime[DataAgentContext])
                     metric_infos, allow_unicode=True, sort_keys=False
                 ),
                 "date_info": yaml.dump(date_info, allow_unicode=True, sort_keys=False),
+                # 相对时间的换算结果；问题里没有相对时间时为空串，提示词与原来逐字节相同
+                "time_ranges": state.get("time_ranges", ""),
                 "db_info": yaml.dump(db_info, allow_unicode=True, sort_keys=False),
                 "query": query,
                 "terms": format_terms(state.get("term_infos", [])),

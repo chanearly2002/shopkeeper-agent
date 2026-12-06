@@ -9,7 +9,7 @@
 {metric_infos}
 
 当前的时间信息如下：
-{date_info}
+{date_info}{time_ranges}
 
 数据库环境如下：
 {db_info}
