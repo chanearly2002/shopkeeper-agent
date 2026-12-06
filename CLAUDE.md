@@ -39,6 +39,7 @@ uv run python -m evals.diagnose evals/results/glm-5.3-flash/evalfix   # 给已�
 uv run python -m evals.check_dataset -d evals/datasets/multiturn.yaml --per-category 0   # 校验多轮评测题（每一轮都检查）
 uv run python -m evals.runner -d evals/datasets/analytics.yaml --paraphrases   # 复杂分析题（窗口函数、同期群等）；校验用 check_dataset -d ... --per-category 0
 LLM_MODEL=glm-4.5-air LLM_THINKING=false uv run python -m evals.runner --llm-cache evals/.cache/glm-4.5-air.sqlite   # 换模型 / 关闭深度思考做对照
+LLM_MODEL=glm-4-9b LLM_TEMPERATURE=0.01 uv run python -m evals.runner --llm-cache evals/.cache/glm-4-9b.sqlite   # 小模型对照（glm-4-9b 不接受温度 0）
 
 # 单独调试
 uv run python -m app.agent.graph               # 不经 HTTP 跑一遍完整问数图（问题写死在文件末尾）
@@ -168,7 +169,7 @@ extract_keywords ─┬─ recall_column    ─┐
 - `SessionState` / `Turn`（同在 `state.py`）：会话图的状态，见上一节；`history` 是唯一带 reducer 的字段
 - `DataAgentState`（`app/agent/state.py`，TypedDict，**没有任何 reducer**）：单轮图节点间传递的业务数据。并行节点必须写互不相同的 key，否则 LangGraph 会报并发更新冲突；要让多个并行节点写同一个 key，需要给该字段加 `Annotated[..., reducer]`
 - `DataAgentContext`（`app/agent/context.py`）：仓储、Embedding 客户端等外部依赖，节点通过 `runtime.context[...]` 取用，不放进 State（也就不进检查点）；会话图和单轮图共用同一个 context。组装统一走 `QueryService.from_sessions(meta_session, dw_session).build_context()`（调试入口和评测 runner 都用它），HTTP 接口走 `api/dependencies.py`
-- LLM 是 `app/agent/llm.py` 的模块级单例（`init_chat_model(model_provider="openai")`，`temperature=0`），节点直接 `import llm`；默认是智谱开放平台的 `glm-5.3-flash`（`https://open.bigmodel.cn/api/paas/v4/`），换 OpenAI 兼容平台只改 `conf/app_config.yaml` 的 `llm` 段。`model_name` 可以用环境变量 `LLM_MODEL` 临时覆盖；`llm.thinking`（环境变量 `LLM_THINKING=true/false`）控制智谱的深度思考参数，**不设置时不传这个参数**（平台默认开启），请求和 LLM 缓存键与原来完全相同；设置后会进入缓存键，与默认模式分开缓存
+- LLM 是 `app/agent/llm.py` 的模块级单例（`init_chat_model(model_provider="openai")`，`temperature=0`），节点直接 `import llm`；默认是智谱开放平台的 `glm-5.3-flash`（`https://open.bigmodel.cn/api/paas/v4/`），换 OpenAI 兼容平台只改 `conf/app_config.yaml` 的 `llm` 段。`model_name` 可以用环境变量 `LLM_MODEL` 临时覆盖；`llm.thinking`（环境变量 `LLM_THINKING=true/false`）控制智谱的深度思考参数，**不设置时不传这个参数**（平台默认开启），请求和 LLM 缓存键与原来完全相同；设置后会进入缓存键，与默认模式分开缓存；`llm.temperature`（环境变量 `LLM_TEMPERATURE`）默认不设置，即 `temperature=0`，缓存键不变（ChatOpenAI 都序列化成 `0.0`），只给不接受 0 的模型用（`glm-4-9b` 要求 0.01～0.99），不要设成空串（OmegaConf 解码会报错）
 
 ### SSE 协议（前后端契约）
 

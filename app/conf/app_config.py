@@ -94,6 +94,8 @@ class LLMConfig:
     base_url: str
     # None 表示不传 thinking 参数（平台默认），True / False 显式开启或关闭深度思考
     thinking: Optional[bool] = None
+    # None 表示用默认的 0；不接受 0 的模型（如 glm-4-9b）设为 0.01 之类
+    temperature: Optional[float] = None
 
 
 @dataclass

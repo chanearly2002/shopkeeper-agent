@@ -247,7 +247,7 @@ cp .env.example .env
 LLM_API_KEY=your_real_api_key
 ```
 
-默认使用智谱开放平台的 `glm-5.3-flash`（OpenAI 兼容接口），`LLM_API_KEY` 填智谱的 key。换用其他平台时，修改 `conf/app_config.yaml` 中 `llm` 段的 `model_name` 和 `base_url`。临时换模型可以用环境变量 `LLM_MODEL`（如 `LLM_MODEL=glm-4.5-air`），`LLM_THINKING=false` 关闭深度思考。
+默认使用智谱开放平台的 `glm-5.3-flash`（OpenAI 兼容接口），`LLM_API_KEY` 填智谱的 key。换用其他平台时，修改 `conf/app_config.yaml` 中 `llm` 段的 `model_name` 和 `base_url`。临时换模型可以用环境变量 `LLM_MODEL`（如 `LLM_MODEL=glm-4.5-air`），`LLM_THINKING=false` 关闭深度思考，`LLM_TEMPERATURE` 改采样温度（默认 0；有的模型不接受 0，如 `glm-4-9b` 要求在 0.01～0.99 之间，可设 `LLM_TEMPERATURE=0.01`）。
 
 ### 3. 下载 Embedding 模型
 
@@ -395,6 +395,7 @@ pnpm dev
 | --- | --- | --- |
 | `llm.model_name` / `llm.base_url` | `glm-5.3-flash` / 智谱开放平台 | 大模型，需兼容 OpenAI 接口 |
 | `llm.thinking` | 不设置（平台默认） | 是否开启深度思考；可用环境变量 `LLM_THINKING=true/false` 覆盖 |
+| `llm.temperature` | 不设置（即 0） | 采样温度；可用环境变量 `LLM_TEMPERATURE` 覆盖。不设置时请求和 LLM 缓存键与原来相同 |
 | `qdrant.score_threshold` / `qdrant.limit` | 0.6 / 20 | 字段和指标召回的余弦相似度阈值与条数 |
 | `es.min_score` / `es.limit` | 2.0 / 20 | 取值召回的 BM25 得分阈值与条数（未归一化，需按数据标定） |
 | `agent.max_correct_attempts` | 2 | SQL 校验失败后的最多修正次数 |

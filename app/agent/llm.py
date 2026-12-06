@@ -26,8 +26,10 @@ llm = init_chat_model(
     model_provider="openai",
     base_url=app_config.llm.base_url,
     api_key=app_config.llm.api_key,
-    # 字段扩展、SQL 生成更看重稳定性，所以这里关闭随机发散
-    temperature=0,
+    # 字段扩展、SQL 生成更看重稳定性，所以默认关闭随机发散。部分模型不接受 0
+    # （glm-4-9b 限定 [0.01, 0.99]），这时用 llm.temperature 配置；不配置时仍传整数 0，
+    # 请求和 LLM 缓存的键都与原来完全相同
+    temperature=0 if app_config.llm.temperature is None else app_config.llm.temperature,
     **_extra,
 )
 
