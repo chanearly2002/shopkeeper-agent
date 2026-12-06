@@ -33,8 +33,9 @@ shopkeeper-agent 的做法是**先检索、再生成、最后校验执行**：
 - **SQL 语义检查**：EXPLAIN 之后再检查“能执行但算错”的写法：按外键关系发现金额重复计算、关联条件连错列，以及用 `CURDATE()` / `NOW()` 取数据库当前时间（问数的“今天”由上下文给出），发现问题交给模型修正。
 - **结构化输出容错**：模型在 JSON 里输出全角引号、逗号时自动修复后再解析；检索词扩展、上下文过滤这类辅助步骤的输出仍不合法时降级处理，不让整条流程中断。
 - **业务术语与已验证示例**：术语表把“双11当天 / 双11期间 / 双11活动商品”这类说法映射到确定口径；已验证的问题-SQL 对按相似度召回作为参考写法。
-- **多轮追问**：同一会话里的“那华南呢”“按月拆开”“第一名的再看看”会先结合上文改写成独立完整的问题，再走单轮流程，追问时参考上一轮的 SQL 增量修改；“哪个最高”“差多少”这类针对上一轮结果的提问直接基于结果回答、不再查库；“那个品牌呢”这类说不清的问题会先反问。前端展示“我理解为：……”，理解有误可以直接改。
-- **评测体系**：50 道业务口径陷阱题 + 11 道复杂分析题（窗口函数、同期群、帕累托等）+ 22 段多轮追问对话（含结果追问和需要反问的对话），答题打分 runner 支持基线对比和消融实验。答错时自动归因：把标准 SQL 改写成各种常见口径错误（漏了已支付过滤、按下单日期筛选、地区角色用错……），看模型结果等于哪一种；`--diagnose` 再用“原上下文重答 / 理想上下文 / 不过滤”三组重新生成，判断错在召回、过滤、生成，还是偶然失败。
+- **多轮追问**：同一会话里的“那华南呢”“按月拆开”“第一名的再看看”会先结合上文改写成独立完整的问题，再走单轮流程，追问时参考上一轮的 SQL 增量修改；“哪个最高”“差多少”这类针对上一轮结果的提问直接基于结果回答、不再查库；“那个品牌呢”“最近怎么样”这类说不清的问题会先反问（首次提问只说“最近”、没说多长时也会问）。前端展示“我理解为：……”，理解有误可以直接改。
+- **会话持久化与历史会话**：会话状态（LangGraph 检查点）和界面记录都存在本地 SQLite 文件里，服务重启、刷新页面后都能接着聊，停在反问处的会话重启后也能继续回答；左侧列出历史会话，可以切换和删除。
+- **评测体系**：50 道业务口径陷阱题 + 11 道复杂分析题（窗口函数、同期群、帕累托等）+ 28 段多轮追问对话（含结果追问、该反问和不该反问的对话），答题打分 runner 支持基线对比和消融实验。答错时自动归因：把标准 SQL 改写成各种常见口径错误（漏了已支付过滤、按下单日期筛选、地区角色用错、窗口缺分区、先筛选再开窗……），看模型结果等于哪一种；`--diagnose` 再用“原上下文重答 / 理想上下文 / 不过滤”三组重新生成，判断错在召回、过滤、生成，还是偶然失败。
 - **SQL 安全**：执行前用 sqlglot 做程序侧只读校验，只允许单条查询语句，拒绝写入、DDL、加锁和导出；查询有行数上限和执行超时。
 - **校验修正闭环**：先用 `EXPLAIN` 校验 SQL，失败时带着数据库报错交给大模型修正，再重新校验，修正次数有上限。
 - **指标口径统一**：下单金额、支付金额、客单价、退款率等 13 个指标的计算公式写在元数据配置里，生成 SQL 时严格遵循。
@@ -47,20 +48,26 @@ shopkeeper-agent 的做法是**先检索、再生成、最后校验执行**：
 
 ### 整体架构
 
-前端通过一个 SSE 接口提问；后端分为 api、services、agent、repositories 几层。agent 层有两张 LangGraph 图：外层的多轮会话图负责理解追问，内层的单轮问数图负责检索、生成和执行 SQL。
+前端通过一个 SSE 接口提问，通过会话接口读取和删除历史会话；后端分为 api、services、agent、repositories 几层。agent 层有两张 LangGraph 图：外层的多轮会话图负责理解追问，内层的单轮问数图负责检索、生成和执行 SQL。会话的检查点和界面记录存在本地 SQLite 文件里。
 
 ```mermaid
 flowchart LR
   subgraph FE["前端 · React 19 + Vite（frontend/）"]
     UI["对话界面<br/>流程图 · 改写横幅 · 反问卡片 · 结果表"]
+    SIDE["历史会话侧栏<br/>localStorage 记住当前会话"]
   end
 
   subgraph BE["后端 · FastAPI（main.py）"]
     API["api：POST /api/query<br/>请求校验 · SSE 封装"]
-    QS["services：QueryService<br/>按 thread_id 驱动会话图"]
-    SG["agent：多轮会话图 session_graph<br/>改写 · 反问 · 基于结果回答<br/>InMemorySaver 保存会话"]
+    SAPI["api：GET / DELETE /api/sessions<br/>会话列表 · 恢复 · 删除"]
+    QS["services：QueryService<br/>按 thread_id 加锁驱动会话图<br/>请求结束时保存展示记录"]
+    SG["agent：多轮会话图 session_graph<br/>改写 · 反问 · 基于结果回答"]
     PG["agent：单轮问数图 graph<br/>召回 → 过滤 → 生成 → 校验 / 修正 → 执行"]
     REPO["repositories + clients<br/>meta · dw · qdrant · es · embedding"]
+  end
+
+  subgraph LOCAL["本地文件"]
+    SQLITE[("SQLite data/agent.sqlite<br/>AsyncSqliteSaver 检查点<br/>chat_session · chat_exchange 展示记录")]
   end
 
   subgraph INFRA["基础设施 · docker compose"]
@@ -75,7 +82,11 @@ flowchart LR
 
   UI -- "query · thread_id · resume" --> API
   API -- "SSE 事件流" --> UI
+  SIDE -- "列表 · 恢复 · 删除" --> SAPI
   API --> QS --> SG
+  SG -- "检查点" --> SQLITE
+  QS -- "展示记录" --> SQLITE
+  SAPI --> SQLITE
   SG -- "run_pipeline" --> PG
   SG -.-> LLM
   PG -.-> LLM
@@ -109,7 +120,7 @@ flowchart LR
   SVC --> ES[("Elasticsearch")]
 
   subgraph EVAL["评测（evals/）"]
-    DS["traps.yaml：50 道口径陷阱题<br/>multiturn.yaml：22 段多轮对话"] --> RUN["runner / multiturn<br/>答题 · 判分 · 归因 · 基线比较"]
+    DS["traps.yaml：50 道口径陷阱题<br/>analytics.yaml：11 道复杂分析题<br/>multiturn.yaml：28 段多轮对话"] --> RUN["runner / multiturn<br/>答题 · 判分 · 归因 · 基线比较<br/>会话图用进程内 InMemorySaver"]
     CACHE["LLM 录制缓存<br/>evals/.cache/ 下的 sqlite"] -.-> RUN
     RUN --> REP["reports/ · results/ · baselines/"]
   end
@@ -119,11 +130,11 @@ flowchart LR
 
 ### 问数流程
 
-外层是多轮会话图，按会话 id 保存历史：每一轮先把追问改写成独立问题，再按意图分流。普通问题和追问进入单轮问数流水线，追问时参考上一轮的 SQL。修正次数用完后：语法错误直接返回错误，只剩语义提示时告警后照常执行。
+外层是多轮会话图，按会话 id 把历史保存在 SQLite 检查点里：每一轮先把追问改写成独立问题，再按意图分流。普通问题和追问进入单轮问数流水线，追问时参考上一轮的 SQL。修正次数用完后：语法错误直接返回错误，只剩语义提示时告警后照常执行。
 
 ```mermaid
 flowchart TD
-  IN(["用户本轮输入"]) --> C["contextualize<br/>结合上文改写成独立问题，判断意图<br/>（首轮默认跳过）"]
+  IN(["用户本轮输入"]) --> C["contextualize<br/>结合上文改写成独立问题，判断意图<br/>（首轮只在时间说不清时改写）"]
   C -- "clarify" --> Q["ask_clarification<br/>interrupt 暂停，等用户回答"]
   Q -- "resume：用户的补充" --> C
   C -- "result_qa 且有上一轮结果" --> A["answer_from_result<br/>直接基于上一轮结果回答"]
@@ -153,6 +164,8 @@ flowchart TD
   A -- "答出" --> M["remember<br/>追加本轮记录"]
   R --> M
   M --> OUT(["SSE：result / answer / clarify / error"])
+  Q --> OUT
+  OUT --> SAVE[("QueryService 保存展示记录<br/>SQLite chat_exchange")]
 ```
 
 | 节点 | 作用 |
@@ -191,15 +204,16 @@ shopkeeper-agent/
 ├── app/
 │   ├── agent/            # LangGraph 图、State、Context 和各节点
 │   ├── api/              # FastAPI 路由、依赖注入、生命周期、请求结构
-│   ├── clients/          # MySQL、Qdrant、Elasticsearch、Embedding 客户端
+│   ├── clients/          # MySQL、Qdrant、Elasticsearch、Embedding、SQLite（会话）客户端
 │   ├── conf/             # 配置 dataclass 与加载
-│   ├── core/             # 日志、request_id 上下文、SQL 安全校验
+│   ├── core/             # 日志、request_id 上下文、SQL 安全校验、多轮与会话记录的纯函数
 │   ├── entities/         # 业务实体
 │   ├── models/           # SQLAlchemy ORM 模型（元数据库）
 │   ├── prompt/           # Prompt 加载工具
-│   ├── repositories/     # MySQL、Qdrant、Elasticsearch 数据访问层
+│   ├── repositories/     # MySQL、Qdrant、Elasticsearch、SQLite（历史会话）数据访问层
 │   ├── scripts/          # 示例数据生成、元数据知识库构建脚本
 │   └── services/         # 知识库构建服务、问数查询服务
+├── data/                 # 本地会话 SQLite 文件 agent.sqlite（运行时生成，不进仓库）
 ├── conf/                 # app_config.yaml（运行配置）、meta_config.yaml（元数据与术语）、sql_examples.yaml（已验证示例）
 ├── docker/               # Docker Compose、MySQL 初始化 SQL、ES IK 插件、数仓 SQL 快照
 ├── docs/                 # 设计文档
@@ -233,7 +247,7 @@ cp .env.example .env
 LLM_API_KEY=your_real_api_key
 ```
 
-默认使用智谱开放平台的 `glm-5.3-flash`（OpenAI 兼容接口），`LLM_API_KEY` 填智谱的 key。换用其他平台时，修改 `conf/app_config.yaml` 中 `llm` 段的 `model_name` 和 `base_url`。临时换模型可以用环境变量 `LLM_MODEL`（如 `LLM_MODEL=glm-4.5-air`），`LLM_THINKING=false` 关闭深度思考。
+默认使用智谱开放平台的 `glm-5.3-flash`（OpenAI 兼容接口），`LLM_API_KEY` 填智谱的 key。换用其他平台时，修改 `conf/app_config.yaml` 中 `llm` 段的 `model_name` 和 `base_url`。临时换模型可以用环境变量 `LLM_MODEL`（如 `LLM_MODEL=glm-4.5-air`），`LLM_THINKING=false` 关闭深度思考，`LLM_TEMPERATURE` 改采样温度（默认 0；有的模型不接受 0，如 `glm-4-9b` 要求在 0.01～0.99 之间，可设 `LLM_TEMPERATURE=0.01`）。
 
 ### 3. 下载 Embedding 模型
 
@@ -299,7 +313,7 @@ pnpm install
 pnpm dev
 ```
 
-打开 <http://localhost:5173> 即可使用。前端开发服务器会把 `/api` 代理到 `http://127.0.0.1:8000`；如需修改，复制 `frontend/.env.example` 为 `frontend/.env` 后调整 `VITE_DEV_PROXY_TARGET`。
+打开 <http://localhost:5173> 即可使用。后端首次启动时会自动创建 `data/agent.sqlite`，用来保存会话；想清空全部历史会话，停掉后端后删除 `data/` 下的 `agent.sqlite`（以及开启 WAL 产生的 `agent.sqlite-wal`、`agent.sqlite-shm`）即可。Windows 上后端运行期间这些文件被占用，需要先停掉后端再删。前端开发服务器会把 `/api` 代理到 `http://127.0.0.1:8000`；如需修改，复制 `frontend/.env.example` 为 `frontend/.env` 后调整 `VITE_DEV_PROXY_TARGET`。
 
 ## 接口说明
 
@@ -322,6 +336,14 @@ pnpm dev
 | `answer` | `text` | 针对上一轮结果的提问，直接基于结果给出的回答（不查库） |
 | `result` | `data`、`sql`、`truncated`、`max_rows` | 查询结果、最终执行的 SQL、是否因超过行数上限被截断 |
 | `error` | `message` | 整次查询失败 |
+
+历史会话接口（前端侧栏使用）：
+
+| 接口 | 返回 |
+| --- | --- |
+| `GET /api/sessions` | 会话列表：`thread_id`、标题（第一个问题）、创建 / 更新时间、请求次数，按最近更新排序 |
+| `GET /api/sessions/{thread_id}` | 该会话每次请求的用户输入和当时推送的事件序列（结果最多保存 200 行），以及是否停在反问处（`pending_clarify`）；不存在时返回 404 |
+| `DELETE /api/sessions/{thread_id}` | 删除该会话的界面记录和全部检查点 |
 
 ## 示例数据
 
@@ -373,6 +395,7 @@ pnpm dev
 | --- | --- | --- |
 | `llm.model_name` / `llm.base_url` | `glm-5.3-flash` / 智谱开放平台 | 大模型，需兼容 OpenAI 接口 |
 | `llm.thinking` | 不设置（平台默认） | 是否开启深度思考；可用环境变量 `LLM_THINKING=true/false` 覆盖 |
+| `llm.temperature` | 不设置（即 0） | 采样温度；可用环境变量 `LLM_TEMPERATURE` 覆盖。不设置时请求和 LLM 缓存键与原来相同 |
 | `qdrant.score_threshold` / `qdrant.limit` | 0.6 / 20 | 字段和指标召回的余弦相似度阈值与条数 |
 | `es.min_score` / `es.limit` | 2.0 / 20 | 取值召回的 BM25 得分阈值与条数（未归一化，需按数据标定） |
 | `agent.max_correct_attempts` | 2 | SQL 校验失败后的最多修正次数 |
@@ -381,7 +404,9 @@ pnpm dev
 | `agent.today` | `2025-12-31` | 注入给模型的“今天”，`null` 表示使用真实日期 |
 | `conversation.history_turns` / `conversation.result_preview_rows` | 3 / 5 | 追问改写时参考的最近轮数，以及每轮结果在会话记忆中保留的行数 |
 | `conversation.answer_max_rows` | 200 | 上一轮结果不超过这么多行时，针对结果的提问直接回答、不再查库 |
-| `conversation.enable_clarify` / `conversation.contextualize_first_turn` | `true` / `false` | 信息不足时是否反问；首轮是否也经过改写（打开后首轮问题也能反问，多一次 LLM 调用） |
+| `conversation.enable_clarify` / `conversation.contextualize_first_turn` | `true` / `false` | 信息不足时是否反问；是否所有首轮都经过改写（关闭时只有“最近卖得怎么样”这类没说时间长度的首轮才改写、可能反问，其余首轮不多花 LLM 调用） |
+| `conversation.sqlite_path` | `data/agent.sqlite` | 会话检查点和历史会话记录的 SQLite 文件，相对路径按项目根目录解析 |
+| `conversation.saved_result_rows` | 200 | 历史会话里每次查询保存的结果行数上限 |
 | `api.cors_origins` | `localhost:5173` | 允许跨域访问的前端地址 |
 
 要接入自己的数仓，需要修改 `conf/meta_config.yaml`：声明要纳入的表（描述中写明粒度）和字段（角色、描述、别名、是否同步取值，外键还要写明关联目标 `ref`），以及指标（描述、计算公式、依赖字段），然后重新构建知识库。构建前会自动检查 `ref` 和指标依赖的字段是否都存在。
@@ -397,7 +422,7 @@ uv run python -m evals.runner          # 问数 Agent 答题打分（需要 LLM�
 uv run python -m evals.runner --multiturn teacher   # 多轮追问评测（free 为整段自由对话）
 uv run python -m evals.runner --llm-cache evals/.cache/glm-5.3-flash.sqlite   # 回放仓库里的录制缓存，不调用 LLM
 uv run python -m evals.runner --diagnose               # 答错的题再做干预实验，判断错在哪一环（额外调用 LLM）
-uv run python -m evals.diagnose evals/results/glm-5.3-flash/evalfix   # 给已有评测结果补错误类型（不调用 LLM）
+uv run python -m evals.diagnose evals/results/glm-5.3-flash/evalfix   # 给已有评测结果补错误类型（不调用 LLM；--write 写回结果文件）
 cd frontend && pnpm lint    # 前端类型检查
 ```
 
@@ -411,8 +436,8 @@ cd frontend && pnpm lint    # 前端类型检查
 
 ## 当前限制与规划
 
-- **多轮会话没有持久化**：追问改写、基于结果回答、反问澄清都已支持，但会话保存在进程内存里，服务重启即丢失，也没有会话列表和历史加载；首轮问题默认不会反问。
-- **评测**：glm-5.3-flash 最初的基线是单轮 91%（原问法 96%、换问法 86%），多轮自由对话的追问轮 96%、整段对话成功率 91%。修复评测工具并做了几项快速修复（JSON 容错、“销量”术语、浏览转化率口径、禁止取数据库当前时间）后，单轮 98%、多轮自由对话全部轮次 98%（结果在 `evals/results/glm-5.3-flash/quickfix`；这几项修复针对的就是评测里的失败题，提升幅度偏乐观），结果和解读见 `notebooks/eval_tutorial.ipynb`；还没有接入 CI。评测工具已修复精读发现的问题：基线门禁给出“退化 / 需人工确认 / 通过”三档结论，只把新增的必过题失败当退化、只在共同作答上比较准确率；执行 SQL 时固定为题目的“今天”，分数不再随跑评测的日期变化（详见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节）。
+- **会话只面向本地单人使用**：会话存在本地 SQLite 文件里，没有账号和权限隔离，也没有自动过期清理；多 worker 部署时同一会话的锁不起作用。首轮问题只对“最近”这类说不清时间长度的说法反问，其他首轮歧义不会反问。
+- **评测**：glm-5.3-flash 最初的基线是单轮 91%（原问法 96%、换问法 86%），多轮自由对话的追问轮 96%、整段对话成功率 91%。修复评测工具并做了几项快速修复（JSON 容错、“销量”术语、浏览转化率口径、禁止取数据库当前时间）后，单轮 98%、多轮自由对话全部轮次 98%（结果在 `evals/results/glm-5.3-flash/quickfix`；这几项修复针对的就是评测里的失败题，提升幅度偏乐观）。28 段多轮对话上，改进反问规则并让首轮“最近卖得怎么样”这类问题也能反问之后，teacher / free 两种模式都从 58～59/61 提升到 61/61，该问没问、不该问却问都降到 0（`evals/results/glm-5.3-flash/mt_*_clarify_*`，同样是针对失败题做的改进）。11 道复杂分析题上 `glm-5.3-flash` 为 81.8%；换成不开深度思考的 `glm-4.5-air`，原 50 题只有 38%、复杂题 13.6%，失败里很大一部分是把“今年”理解成 2024 年；小模型 `glm-4-9b`（`LLM_TEMPERATURE=0.01`）原 50 题 23%、复杂题 0%，主要错在把日期键当日期用和金额口径，结果和解读见 `notebooks/eval_tutorial.ipynb`；回归门禁的基线已更新为 `quickfix`（`evals/baselines/glm-5.3-flash.json`）；还没有接入 CI。评测工具已修复精读发现的问题：基线门禁给出“退化 / 需人工确认 / 通过”三档结论，只把新增的必过题失败当退化、只在共同作答上比较准确率；执行 SQL 时固定为题目的“今天”、显式设定超时上限，分数不再随跑评测的日期和数据库连接池的状态变化（详见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节）。
 - **生产化能力**：权限控制、多租户、查询缓存、限流、监控告警等暂未涉及。
 
 开源项目借鉴评估、多轮问数（基于 LangGraph checkpointer）方案和后续路线见 [docs/design/borrowing-and-roadmap.md](docs/design/borrowing-and-roadmap.md)。

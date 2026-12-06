@@ -34,7 +34,7 @@ create table if not exists chat_exchange (
 """
 
 
-def _now() -> str:
+def now_iso() -> str:
     """本地时间的 ISO 字符串，精确到秒"""
     return datetime.now().isoformat(timespec="seconds")
 
@@ -57,13 +57,20 @@ class SessionSQLiteRepository:
         user_text: str,
         is_resume: bool,
         events: list[dict],
+        started_at: str | None = None,
     ) -> int:
-        """追加一次请求的记录；会话不存在时用 title 新建。返回这条记录的序号"""
-        now = _now()
+        """
+        追加一次请求的记录；会话不存在时用 title 新建。返回这条记录的序号
+
+        started_at 是请求开始的时间（前端消息上显示的就是发送时间），记录在请求结束时才写入，
+        不传时用当前时间；会话的 updated_at 总是写入时的时间
+        """
+        now = now_iso()
+        started = started_at or now
         await self.connection.execute(
             "insert into chat_session (thread_id, title, created_at, updated_at) "
             "values (?, ?, ?, ?) on conflict(thread_id) do nothing",
-            (thread_id, title, now, now),
+            (thread_id, title, started, now),
         )
         async with self.connection.execute(
             "select coalesce(max(seq), 0) + 1 from chat_exchange where thread_id = ?",
@@ -78,7 +85,7 @@ class SessionSQLiteRepository:
                 user_text,
                 int(is_resume),
                 json.dumps({"events": events}, ensure_ascii=False, default=str),
-                now,
+                started,
             ),
         )
         await self.connection.execute(

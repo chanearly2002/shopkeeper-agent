@@ -154,6 +154,12 @@ def available_items(outputs: dict[str, dict]) -> tuple[dict, dict]:
     return recalled, filtered
 
 
+# 评测执行 SQL 的超时上限（毫秒）。连接来自问数流程共用的连接池，可能残留 run_sql 设置的
+# max_execution_time，不显式设定的话，同一条慢 SQL 会因为拿到的连接不同而时而超时、时而成功；
+# 取得比 agent.max_execution_ms 宽松，判分看的是 SQL 写得对不对，不因负载波动判错
+EVAL_MAX_EXECUTION_MS = 300_000
+
+
 def pinned_now(today: str) -> str:
     """评测时数据库的“当前时间”：题目“今天”的最后一秒，与标准 SQL 按整天筛选的口径一致"""
     return f"{today} 23:59:59"
@@ -170,6 +176,9 @@ async def execute(sql: str, today: str | None = None) -> list[dict]:
     """
     ensure_readonly(sql)
     async with dw_mysql_client_manager.session_factory() as session:
+        await session.execute(
+            text(f"SET SESSION max_execution_time = {EVAL_MAX_EXECUTION_MS}")
+        )
         if today:
             await session.execute(
                 text("SET TIMESTAMP = UNIX_TIMESTAMP(:ts)"), {"ts": pinned_now(today)}
@@ -178,10 +187,11 @@ async def execute(sql: str, today: str | None = None) -> list[dict]:
             result = await session.execute(text(sql))
             return [dict(row) for row in result.mappings().fetchall()]
         finally:
+            # 连接会回到连接池，必须恢复，否则固定的时间和超时上限会带到下一次查询
+            await session.rollback()
             if today:
-                # 连接会回到连接池，必须恢复，否则固定的时间会带到下一次查询
-                await session.rollback()
                 await session.execute(text("SET TIMESTAMP = DEFAULT"))
+            await session.execute(text("SET SESSION max_execution_time = DEFAULT"))
 
 
 async def diagnose_answer(

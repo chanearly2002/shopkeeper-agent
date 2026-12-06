@@ -1,27 +1,29 @@
 {
   "meta": {
-    "run_id": "20261126-141202",
+    "run_id": "20261205-164420",
     "predictor": "agent",
     "dataset": "evals/datasets/traps.yaml",
     "examples": true,
     "semantic_check": true,
     "llm_model": "glm-5.3-flash",
     "llm_cache": {
-      "hits": 589,
-      "misses": 16
-    }
+      "hits": 509,
+      "misses": 103
+    },
+    "rescored": "2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）",
+    "baseline_from": "2026-12-06 由 evals/results/glm-5.3-flash/quickfix/summary.json 复制为基线（取代最初的 baseline，91%）"
   },
   "total": 100,
-  "passed": 91,
-  "accuracy": 0.91,
+  "passed": 98,
+  "accuracy": 0.98,
   "must_pass_failed": [
     "activity_01"
   ],
   "by_category": {
     "activity": {
       "total": 10,
-      "passed": 8,
-      "accuracy": 0.8
+      "passed": 9,
+      "accuracy": 0.9
     },
     "date_role": {
       "total": 10,
@@ -35,8 +37,8 @@
     },
     "fanout": {
       "total": 10,
-      "passed": 8,
-      "accuracy": 0.8
+      "passed": 10,
+      "accuracy": 1.0
     },
     "funnel": {
       "total": 10,
@@ -60,41 +62,44 @@
     },
     "relative_time": {
       "total": 10,
-      "passed": 7,
-      "accuracy": 0.7
+      "passed": 10,
+      "accuracy": 1.0
     },
     "snowflake": {
       "total": 10,
-      "passed": 9,
-      "accuracy": 0.9
+      "passed": 10,
+      "accuracy": 1.0
     }
   },
   "by_difficulty": {
     "easy": {
       "total": 18,
-      "passed": 17,
-      "accuracy": 0.9444
+      "passed": 18,
+      "accuracy": 1.0
     },
     "hard": {
       "total": 28,
-      "passed": 26,
-      "accuracy": 0.9286
+      "passed": 28,
+      "accuracy": 1.0
     },
     "medium": {
       "total": 54,
-      "passed": 48,
-      "accuracy": 0.8889
+      "passed": 52,
+      "accuracy": 0.963
     }
   },
   "failure_stages": {
-    "结果不符": 6,
-    "过滤误删": 2,
-    "流程异常": 1
+    "结果不符": 2
   },
-  "avg_llm_calls": 6.05,
-  "avg_tokens": 19577.9,
-  "avg_seconds": 17.12,
+  "avg_llm_calls": 6.12,
+  "avg_tokens": 19989.2,
+  "avg_seconds": 23.07,
   "lint_flagged": 1,
+  "error_types": {
+    "未匹配（见结构差异）": 1,
+    "日期角色：按下单日期筛选": 1
+  },
+  "diagnosed_stages": {},
   "per_case": {
     "order_vs_pay_01#question": true,
     "order_vs_pay_01#paraphrase_1": true,
@@ -112,8 +117,8 @@
     "fanout_02#paraphrase_1": true,
     "fanout_03#question": true,
     "fanout_03#paraphrase_1": true,
-    "fanout_04#question": false,
-    "fanout_04#paraphrase_1": false,
+    "fanout_04#question": true,
+    "fanout_04#paraphrase_1": true,
     "fanout_05#question": true,
     "fanout_05#paraphrase_1": true,
     "refund_01#question": true,
@@ -151,7 +156,7 @@
     "snowflake_02#question": true,
     "snowflake_02#paraphrase_1": true,
     "snowflake_03#question": true,
-    "snowflake_03#paraphrase_1": false,
+    "snowflake_03#paraphrase_1": true,
     "snowflake_04#question": true,
     "snowflake_04#paraphrase_1": true,
     "snowflake_05#question": true,
@@ -166,7 +171,7 @@
     "distinct_04#paraphrase_1": true,
     "distinct_05#question": true,
     "distinct_05#paraphrase_1": true,
-    "activity_01#question": false,
+    "activity_01#question": true,
     "activity_01#paraphrase_1": false,
     "activity_02#question": true,
     "activity_02#paraphrase_1": true,
@@ -179,20 +184,20 @@
     "relative_time_01#question": true,
     "relative_time_01#paraphrase_1": true,
     "relative_time_02#question": true,
-    "relative_time_02#paraphrase_1": false,
+    "relative_time_02#paraphrase_1": true,
     "relative_time_03#question": true,
     "relative_time_03#paraphrase_1": true,
     "relative_time_04#question": true,
-    "relative_time_04#paraphrase_1": false,
+    "relative_time_04#paraphrase_1": true,
     "relative_time_05#question": true,
-    "relative_time_05#paraphrase_1": false,
+    "relative_time_05#paraphrase_1": true,
     "funnel_01#question": true,
     "funnel_01#paraphrase_1": true,
     "funnel_02#question": true,
     "funnel_02#paraphrase_1": true,
     "funnel_03#question": true,
-    "funnel_03#paraphrase_1": false,
-    "funnel_04#question": true,
+    "funnel_03#paraphrase_1": true,
+    "funnel_04#question": false,
     "funnel_04#paraphrase_1": true,
     "funnel_05#question": true,
     "funnel_05#paraphrase_1": true

@@ -9,7 +9,8 @@
     "llm_cache": {
       "hits": 509,
       "misses": 103
-    }
+    },
+    "rescored": "2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）"
   },
   "total": 100,
   "passed": 98,
@@ -93,6 +94,11 @@
   "avg_tokens": 19989.2,
   "avg_seconds": 23.07,
   "lint_flagged": 1,
+  "error_types": {
+    "未匹配（见结构差异）": 1,
+    "日期角色：按下单日期筛选": 1
+  },
+  "diagnosed_stages": {},
   "per_case": {
     "order_vs_pay_01#question": true,
     "order_vs_pay_01#paraphrase_1": true,

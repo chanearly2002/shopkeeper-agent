@@ -18,6 +18,7 @@ from app.core.conversation import (
     format_history,
     format_reference,
     merge_clarification,
+    needs_first_turn_check,
     parse_answer,
     parse_rewrite,
     rows_for_answer,
@@ -113,6 +114,51 @@ def test_parse_rewrite_new_keeps_user_input():
     out = {"intent": "new", "standalone_question": "2025 年铂金会员有多少个"}
     r = parse_rewrite(out, "铂金会员有多少个")
     assert (r.intent, r.standalone) == (INTENT_NEW, "铂金会员有多少个")
+
+
+def test_parse_rewrite_new_after_clarification_uses_merged_question():
+    # 回答过反问时原话后面拼着补充说明，new 也要用模型合并后的问题，不能把“（补充：……）”原样传下去
+    out = {"intent": "new", "standalone_question": "最近 30 天的销售额是多少？"}
+    user_input = merge_clarification("最近卖得怎么样？", "最近 30 天的销售额")
+    r = parse_rewrite(out, user_input, allow_clarify=False, clarified=True)
+    assert (r.intent, r.standalone) == (INTENT_NEW, "最近 30 天的销售额是多少？")
+    # 模型没给出问题时仍退回原话
+    empty = parse_rewrite({"intent": "new"}, user_input, False, clarified=True)
+    assert empty.standalone == user_input
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("最近卖得怎么样？", True),
+        ("近期退款多吗", True),
+        ("这段时间哪个品牌卖得最好", True),
+        ("这阵子的客单价", True),
+        ("最近一段时间各平台的订单数", True),
+        # “几天”说不清多长
+        ("最近几天的订单", True),
+        # 给出了长度
+        ("最近 7 天的销售额", False),
+        ("最近7天销售额", False),
+        ("近三个月的销售额", False),
+        ("最近半年复购率", False),
+        ("最近两周的退款率", False),
+        ("最近一个月", False),
+        # 有明确时间
+        ("2025 年最近的订单", False),
+        ("今年最近卖得怎么样", False),
+        ("本月最近几天", False),
+        ("12 月最近卖得怎么样", False),
+        ("最近的双十一", False),
+        ("上季度最近的情况", False),
+        # 没有模糊时间
+        ("销售额是多少", False),
+        ("2025 年华北大区的销售额是多少？", False),
+        ("", False),
+    ],
+)
+def test_needs_first_turn_check(question, expected):
+    assert needs_first_turn_check(question) is expected
 
 
 def test_parse_rewrite_unknown_intent_and_empty_question():

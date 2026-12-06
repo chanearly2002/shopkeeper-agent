@@ -39,7 +39,7 @@
 | 未匹配（见结构差异） | 11 |
 | SQL不可执行 | 6 |
 | 流程异常 | 1 |
-| 本题陷阱（period_compare） | 1 |
+| 先筛选再开窗，取数范围不够 | 1 |
 
 ## 干预实验推断的出错环节
 
@@ -58,7 +58,7 @@
 | pareto_01 | paraphrase_1 | 过滤误删 | 未匹配（见结构差异） | 生成 | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 无，标准 支付（pay_date_id）; 少了表：fact_order; 求和字段不同：模型 pay_amount、total_sales_amount，标准 pay_amount、sales; 少了分组：sku_id |
 | topn_group_01 | question | 流程异常 | 流程异常 | - | InternalServerError: upstream request failed |
 | topn_group_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | 生成 | 缺少已支付过滤（pay_time IS NOT NULL）; 窗口函数不同：模型 无，标准 ROWNUMBER; 多了 LIMIT |
-| mom_01 | question | 结果不符 | 本题陷阱（period_compare） | 生成 | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 求和字段不同：模型 无，标准 order_amount; 多了分组：month; 少了分组：FLOOR |
+| mom_01 | question | 结果不符 | 先筛选再开窗，取数范围不够 | 生成 | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 求和字段不同：模型 无，标准 order_amount; 多了分组：month; 少了分组：FLOOR |
 | mom_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | 生成 | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 多了分组：month; 少了分组：FLOOR(pay_date_id / 100) |
 | moving_avg_01 | question | SQL不可执行 | SQL不可执行 | 生成 | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(3593, "You cannot use the window function 'sum' in this context.'") |
 | moving_avg_01 | paraphrase_1 | SQL不可执行 | SQL不可执行 | 生成 | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(3593, "You cannot use the window function 'sum' in this context.'") |
@@ -73,3 +73,5 @@
 | median_01 | question | SQL不可执行 | SQL不可执行 | 生成 | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the righ |
 | median_01 | paraphrase_1 | SQL不可执行 | SQL不可执行 | 生成 | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the righ |
 | interval_01 | question | 召回遗漏 | 未匹配（见结构差异） | 生成 | 求和字段不同：模型 无，标准 gap; 窗口函数不同：模型 无，标准 LAG |
+
+> 2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）；重判前准确率 13.6%

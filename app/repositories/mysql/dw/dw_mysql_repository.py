@@ -8,6 +8,8 @@ SQL 生成闭环中的数据库环境读取 SQL 校验和最终查询执行也�
 校验和执行前都会先做程序侧的只读检查，不依赖 Prompt 约束模型“只生成查询”
 """
 
+from contextlib import suppress
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,9 +67,18 @@ class DWMySQLRepository:
             await self.session.execute(
                 text(f"set session max_execution_time = {int(max_execution_ms)}")
             )
-        result = await self.session.execute(text(sql))
-        # 多取一行用来判断是否超出上限
-        rows = result.mappings().fetchmany(max_rows + 1)
-        result.close()
+        try:
+            result = await self.session.execute(text(sql))
+            # 多取一行用来判断是否超出上限
+            rows = result.mappings().fetchmany(max_rows + 1)
+            result.close()
+        finally:
+            if max_execution_ms > 0:
+                # 会话变量跟着连接回到连接池，不恢复的话会限制之后借到这条连接的所有查询；
+                # 恢复失败（连接已断开）时不掩盖原来的异常
+                with suppress(Exception):
+                    await self.session.execute(
+                        text("set session max_execution_time = default")
+                    )
         truncated = len(rows) > max_rows
         return [dict(row) for row in rows[:max_rows]], truncated

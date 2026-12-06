@@ -34,7 +34,10 @@ from app.repositories.qdrant.sql_example_qdrant_repository import (
     SqlExampleQdrantRepository,
 )
 from app.repositories.qdrant.term_qdrant_repository import TermQdrantRepository
-from app.repositories.sqlite.session_sqlite_repository import SessionSQLiteRepository
+from app.repositories.sqlite.session_sqlite_repository import (
+    SessionSQLiteRepository,
+    now_iso,
+)
 
 # 每个会话一把锁：本地单进程足够，同一会话的第二个请求会等前一个结束
 _thread_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -122,12 +125,14 @@ class QueryService:
         thread_id = thread_id or uuid.uuid4().hex
         yield _sse({"type": "session", "thread_id": thread_id})
         async with _thread_locks[thread_id]:
+            # 记录里的时间取请求开始时，与前端发送消息时显示的时间一致
+            started_at = now_iso()
             events: list[dict] = []
             async for event in self._run(query, today, thread_id, resume):
                 events.append(event)
                 yield _sse(event)
             # 走到这里说明请求正常结束（客户端中途断开时，上面的 yield 会抛出 GeneratorExit）
-            await self._record(thread_id, query, resume is not None, events)
+            await self._record(thread_id, query, resume is not None, events, started_at)
 
     async def _run(
         self, query: str, today: str | None, thread_id: str, resume: str | None
@@ -173,7 +178,12 @@ class QueryService:
             yield {"type": "error", "message": str(e)}
 
     async def _record(
-        self, thread_id: str, query: str, is_resume: bool, events: list[dict]
+        self,
+        thread_id: str,
+        query: str,
+        is_resume: bool,
+        events: list[dict],
+        started_at: str,
     ):
         """保存这次请求的展示记录；保存失败只记日志，不影响已经返回给前端的结果"""
         if self.session_repository is None:
@@ -185,6 +195,7 @@ class QueryService:
                 query,
                 is_resume,
                 compact_events(events, app_config.conversation.saved_result_rows),
+                started_at,
             )
         except Exception as e:
             logger.warning(f"保存会话记录失败：{e}")

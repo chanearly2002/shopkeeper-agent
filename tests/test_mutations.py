@@ -3,7 +3,12 @@
 import pytest
 
 from evals.compare import results_equal
-from evals.dataset import DEFAULT_DATASET, MULTITURN_DATASET, load_dataset
+from evals.dataset import (
+    ANALYTICS_DATASET,
+    DEFAULT_DATASET,
+    MULTITURN_DATASET,
+    load_dataset,
+)
 from evals.mutations import Mutant, classify_error, generate_mutants
 from evals.scoring import (
     CAUSE_FILTER,
@@ -78,13 +83,65 @@ def test_header_fanout_and_refund_status():
     assert "refund_status" not in mutants["退款不限状态"]
 
 
+MOVING_AVG = """
+select date_id, avg7 from (
+  select pay_date_id as date_id,
+         avg(sum(order_amount)) over (order by pay_date_id rows between 6 preceding and current row) as avg7,
+         row_number() over (partition by user_id order by pay_date_id) as rn,
+         lag(sum(order_amount)) over (partition by user_id order by pay_date_id) as prev
+  from fact_order
+  where pay_time is not null and pay_date_id between 20251125 and 20251231
+  group by pay_date_id
+) t
+where date_id between 20251201 and 20251231
+"""
+
+
+def test_window_operators():
+    mutants = _by_label(MOVING_AVG)
+    # 窗口缺分区：所有窗口的 PARTITION BY 都去掉
+    assert "PARTITION BY" not in mutants["窗口缺分区"]
+    # 累计窗口缺排序：只改聚合窗口，ROW_NUMBER、LAG 保留 ORDER BY
+    no_order = mutants["累计窗口缺排序"]
+    assert "AVG(SUM(order_amount)) OVER ()" in no_order
+    assert "ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY pay_date_id)" in no_order
+    assert "LAG(SUM(order_amount)) OVER (PARTITION BY user_id ORDER BY" in no_order
+    # 移动窗口帧宽度差一
+    assert "7 preceding" in mutants["移动窗口帧宽度差一"].lower()
+    # 先筛选再开窗：内层取数下界收窄到外层的输出下界，外层不变
+    prefilter = mutants["先筛选再开窗，取数范围不够"]
+    assert "pay_date_id BETWEEN 20251201 AND 20251231" in prefilter
+    assert "date_id BETWEEN 20251201 AND 20251231" in prefilter
+
+
+def test_window_prefilter_month_keys():
+    # 外层按 yyyymm 筛选、内层按 yyyymmdd 多取了上个月
+    sql = """
+    select month_id, sales / prev - 1 from (
+      select floor(pay_date_id / 100) as month_id, sum(order_amount) as sales,
+             lag(sum(order_amount)) over (order by floor(pay_date_id / 100)) as prev
+      from fact_order where pay_date_id between 20241201 and 20251231
+      group by floor(pay_date_id / 100)
+    ) t where month_id between 202501 and 202512
+    """
+    assert (
+        "BETWEEN 20250101 AND 20251231" in _by_label(sql)["先筛选再开窗，取数范围不够"]
+    )
+    # 内层没有多取数据时不产生这种变异
+    assert "先筛选再开窗，取数范围不够" not in _by_label(
+        sql.replace("20241201", "20250101")
+    )
+
+
 def test_unparseable_and_unaffected_sql():
     assert generate_mutants("select from where") == []
     # 没有任何算子适用的 SQL 不产生变异
     assert generate_mutants("select count(*) from dim_user") == []
 
 
-@pytest.mark.parametrize("path", [DEFAULT_DATASET, MULTITURN_DATASET])
+@pytest.mark.parametrize(
+    "path", [DEFAULT_DATASET, MULTITURN_DATASET, ANALYTICS_DATASET]
+)
 def test_every_gold_sql_mutates_cleanly(path):
     # 变异 SQL 必须能重新解析，且不等于原 SQL
     import sqlglot
@@ -208,3 +265,29 @@ def test_failure_kind_and_report():
     )
     assert "## 按错误类型统计" in md and "## 干预实验推断的出错环节" in md
     assert "多了分组：sku_name" in md
+
+
+def test_write_back_updates_error_types_and_keeps_notes(tmp_path):
+    # 重新归因后写回：逐题错误类型、汇总统计、Markdown 报告一并更新，报告末尾的手写说明保留
+    import json
+    from dataclasses import asdict
+
+    from evals.diagnose import _write_back
+
+    row = asdict(_failed("a", error_type="漏了已支付过滤", sql="select 1"))
+    summary = {
+        "meta": {"run_id": "x", "predictor": "agent", "dataset": "d"},
+        **summarize([CaseResult(**row)]),
+    }
+    (tmp_path / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    (tmp_path / "summary.md").write_text("# 旧报告\n\n> 重判说明\n", encoding="utf-8")
+    row["error_type"] = "窗口缺分区"
+    _write_back(tmp_path, [row], multiturn=False)
+
+    saved = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert saved["error_types"] == {"窗口缺分区": 1}
+    assert saved["meta"]["error_types_before"] == {"漏了已支付过滤": 1}
+    line = (tmp_path / "results.jsonl").read_text(encoding="utf-8").strip()
+    assert json.loads(line)["error_type"] == "窗口缺分区"
+    md = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "| 窗口缺分区 | 1 |" in md and md.rstrip().endswith("> 重判说明")

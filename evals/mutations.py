@@ -213,6 +213,102 @@ def _region_by_receiver(tree: exp.Expression) -> bool:
     return changed
 
 
+def _window_partition(tree: exp.Expression) -> bool:
+    """窗口缺分区：去掉窗口函数的 PARTITION BY（分组累计、分组排名、组内 LAG 变成全局的）"""
+    changed = False
+    for window in tree.find_all(exp.Window):
+        if window.args.get("partition_by"):
+            window.set("partition_by", [])
+            changed = True
+    return changed
+
+
+# 能写成“累计到当前行”的聚合函数
+_CUMULATIVE_AGGS = (exp.Sum, exp.Avg, exp.Count, exp.Min, exp.Max)
+
+
+def _window_order(tree: exp.Expression) -> bool:
+    """累计窗口缺排序：聚合窗口去掉 ORDER BY 和窗口帧，“累计到当前行”变成整个分区的合计"""
+    changed = False
+    for window in tree.find_all(exp.Window):
+        # 排名、LAG 这类函数离不开 ORDER BY，去掉不是常见错误；sqlglot 把 LAG 也算作 AggFunc，所以按名单判断
+        if isinstance(window.this, _CUMULATIVE_AGGS) and window.args.get("order"):
+            window.set("order", None)
+            window.set("spec", None)
+            changed = True
+    return changed
+
+
+def _window_frame_width(tree: exp.Expression) -> bool:
+    """移动窗口帧宽度差一：ROWS N PRECEDING 写成 N + 1 PRECEDING（“近 7 天”算成了 8 天）"""
+    changed = False
+    for spec in tree.find_all(exp.WindowSpec):
+        start = spec.args.get("start")
+        if (
+            isinstance(start, exp.Literal)
+            and not start.is_string
+            and spec.args.get("start_side") == "preceding"
+        ):
+            spec.set("start", exp.Literal.number(int(start.this) + 1))
+            changed = True
+    return changed
+
+
+def _date_key_bounds(between: exp.Between) -> tuple[int, int] | None:
+    """BETWEEN 两端是 yyyymm 或 yyyymmdd 整数时，换算成 yyyymmdd 的闭区间"""
+    low, high = between.args.get("low"), between.args.get("high")
+    if not all(isinstance(v, exp.Literal) and not v.is_string for v in (low, high)):
+        return None
+    lo, hi = str(low.this), str(high.this)
+    if len(lo) == len(hi) == 8 and lo.isdigit() and hi.isdigit():
+        return int(lo), int(hi)
+    if len(lo) == len(hi) == 6 and lo.isdigit() and hi.isdigit():
+        return int(lo + "01"), int(hi + "31")
+    return None
+
+
+def _window_prefilter(tree: exp.Expression) -> bool:
+    """
+    先筛选再开窗：LAG、移动平均要用到输出范围之前的数据，标准写法在内层多取一段、外层再筛选；
+    把内层的取数下界收窄到外层的输出下界，模拟“只取了要展示的那段数据”（1 月环比为空、月初移动平均不足 N 天）
+    """
+    changed = False
+    for select in tree.find_all(exp.Select):
+        inner = [
+            s
+            for s in select.find_all(exp.Select)
+            if s is not select and s.find(exp.Window)
+        ]
+        where = select.args.get("where")
+        if not inner or where is None:
+            continue
+        # 外层 WHERE 里直接出现的日期范围（不含子查询里的）
+        outer = [
+            b
+            for b in where.find_all(exp.Between)
+            if b.find_ancestor(exp.Select) is select and _date_key_bounds(b)
+        ]
+        if not outer:
+            continue
+        out_low = _date_key_bounds(outer[0])[0]
+        for sub in inner:
+            sub_where = sub.args.get("where")
+            if sub_where is None:
+                continue
+            for between in sub_where.find_all(exp.Between):
+                bounds = _date_key_bounds(between)
+                if (
+                    bounds
+                    and between.find_ancestor(exp.Select) is sub
+                    and isinstance(between.this, exp.Column)
+                    and between.this.name.lower().endswith("date_id")
+                    and bounds[0] < out_low <= bounds[1]
+                ):
+                    between.set("low", exp.Literal.number(out_low))
+                    changed = True
+    return changed
+
+
 # 算子名 -> (改写函数, 错误类型)。改写函数在传入的语法树上原地修改，返回是否改动
 OPERATORS: dict[str, tuple[Callable[[exp.Expression], bool], str]] = {
     "paid_filter": (_drop_paid_filter, "漏了已支付过滤"),
@@ -222,6 +318,11 @@ OPERATORS: dict[str, tuple[Callable[[exp.Expression], bool], str]] = {
     "header_fanout": (_header_fanout, "订单头金额 / 件数扇出"),
     "region_residence": (_region_by_residence, "地区角色：用了常住地"),
     "region_receiver": (_region_by_receiver, "地区角色：用了收货地"),
+    # 窗口函数类（复杂分析题）
+    "window_partition": (_window_partition, "窗口缺分区"),
+    "window_order": (_window_order, "累计窗口缺排序"),
+    "window_frame": (_window_frame_width, "移动窗口帧宽度差一"),
+    "window_prefilter": (_window_prefilter, "先筛选再开窗，取数范围不够"),
 }
 # 常见的组合有专门的名字
 COMBO_LABELS = {

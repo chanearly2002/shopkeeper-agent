@@ -59,6 +59,9 @@ llm:
   # 是否开启深度思考（智谱 GLM 的 thinking 参数）。不设置时不传这个参数，用平台默认
   # （glm-5.3-flash、glm-4.5-air 默认都开启）；评测轻量模式时用环境变量 LLM_THINKING=false 关闭
   thinking: ${oc.decode:${oc.env:LLM_THINKING,null}}
+  # 采样温度。不设置时用 0（结果最稳定）；有的模型不接受 0（如 glm-4-9b 限定 [0.01, 0.99]），
+  # 评测这类模型时用环境变量覆盖，如 LLM_TEMPERATURE=0.01
+  temperature: ${oc.decode:${oc.env:LLM_TEMPERATURE,null}}
 
 knowledge:
   # 业务术语和已验证问答示例各自的 Qdrant 集合

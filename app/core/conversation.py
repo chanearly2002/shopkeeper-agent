@@ -8,8 +8,10 @@
 - parse_rewrite：校验和兜底改写节点的 LLM 输出（含澄清问题和选项）
 - rows_for_answer / parse_answer：基于上一轮结果直接回答时的输入裁剪和输出校验
 - format_reference / merge_clarification：追问时的参考 SQL、澄清回答的拼接
+- needs_first_turn_check：首轮问题是否有说不清长度的时间、需要经过改写节点（可能反问）
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -127,13 +129,16 @@ class Rewrite:
     options: list[str] = field(default_factory=list)
 
 
-def parse_rewrite(output: Any, user_input: str, allow_clarify: bool = True) -> Rewrite:
+def parse_rewrite(
+    output: Any, user_input: str, allow_clarify: bool = True, clarified: bool = False
+) -> Rewrite:
     """
     校验改写节点的 LLM 输出
 
     意图不在取值范围内时按追问处理（有上文时追问是更安全的假设）；
     改写结果为空时退回用户原话，保证下游始终拿到一个可用的问题；
-    不允许澄清（已经澄清过一次或功能关闭）或没给出澄清问题时，clarify 降级为追问
+    不允许澄清（已经澄清过一次或功能关闭）或没给出澄清问题时，clarify 降级为追问；
+    用户回答过反问时（clarified），原话后面拼着“（补充：……）”，new 也采用模型合并后的问题
     """
     if not isinstance(output, dict):
         raise ValueError(f"改写结果不是 JSON 对象：{output!r}")
@@ -144,7 +149,7 @@ def parse_rewrite(output: Any, user_input: str, allow_clarify: bool = True) -> R
     question = str(output.get("clarify_question") or "").strip()
     if intent == INTENT_CLARIFY and (not allow_clarify or not question):
         intent = INTENT_FOLLOWUP
-    if intent == INTENT_NEW or not standalone:
+    if (intent == INTENT_NEW and not clarified) or not standalone:
         # 新问题必须原样保留，防止模型把上文条件“好心”带进来
         standalone = user_input.strip()
     if intent != INTENT_CLARIFY:
@@ -153,6 +158,43 @@ def parse_rewrite(output: Any, user_input: str, allow_clarify: bool = True) -> R
     options = [str(o).strip() for o in raw_options if isinstance(o, (str, int, float))]
     options = list(dict.fromkeys(o for o in options if o))[:MAX_CLARIFY_OPTIONS]
     return Rewrite(intent, standalone, question, options)
+
+
+# 没有给出长度的时间说法：首轮出现时可能需要反问
+_VAGUE_TIME = re.compile(r"最近|近期|近来|这段时间|这阵子|前段时间|前阵子|一段时间")
+# 数量：阿拉伯数字或中文数字；“几”不算（“最近几天”仍然说不清多长）
+_NUM = r"(?:\d+|[一二两三四五六七八九十百半]+)"
+# 明确的时间表达：出现任意一种，就说明问题已经给出了时间范围
+_EXPLICIT_TIME = re.compile(
+    "|".join(
+        [
+            r"\d{4}\s*年",  # 2025 年
+            r"\d{4}[-/.]\d{1,2}",  # 2025-12、2025/12
+            r"\d{6,8}",  # 202512、20251231
+            r"[今去前明]年|上半年|下半年|全年|年初|年底|年末",
+            r"[本上下这前]个?月|当月|月初|月底|月末",
+            r"[本上下这]个?(?:周|星期|礼拜)",
+            r"[今昨前]天|今日|昨日",
+            r"[本上下这]个?季度|[Qq][1-4]|第?[一二三四1-4]\s*季度",
+            r"\d{1,2}\s*月|[一二三四五六七八九十]{1,2}月",  # 12 月、十二月
+            r"双十一|双11|双十二|双12|618|春节|国庆",
+            # 给出了长度：最近 7 天、近三个月、过去半年、最近两周
+            _NUM + r"\s*个?\s*(?:天|日|周|星期|礼拜|月|季度|季|年)",
+        ]
+    )
+)
+
+
+def needs_first_turn_check(question: str) -> bool:
+    """
+    首轮问题是否需要经过改写节点（可能反问）：有“最近”“这段时间”这类没给长度的时间说法，
+    又没有任何明确时间时返回 True
+
+    首轮默认跳过改写、不调用 LLM；只有这类问题才多花一次调用，让模型判断要不要问清时间范围。
+    只做粗筛：判断要不要反问仍由改写节点完成，误判为 True 的代价只是多一次 LLM 调用
+    """
+    text = question or ""
+    return bool(_VAGUE_TIME.search(text)) and not _EXPLICIT_TIME.search(text)
 
 
 def merge_clarification(user_input: str, reply: str) -> str:

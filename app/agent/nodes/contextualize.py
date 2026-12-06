@@ -5,8 +5,9 @@
 后面的单轮问数流水线完全不动。同时判断意图（new / followup / result_qa / clarify），
 并把改写结果作为 rewrite 事件推给前端展示“我理解为：……”
 
-- 首轮没有上文，默认跳过 LLM 调用，单轮问数的成本和效果不受影响
-  （conversation.contextualize_first_turn 打开后，首轮也会改写，从而能对首轮问题反问）
+- 首轮没有上文，默认跳过 LLM 调用，单轮问数的成本和效果不受影响；例外是“最近”“这段时间”
+  这类没给长度、又没有明确时间的首轮（needs_first_turn_check），交给模型判断要不要反问
+  （conversation.contextualize_first_turn 打开后，所有首轮都会改写）
 - clarify：信息不足时由 ask_clarification 反问用户，用户回答后带着“（补充：……）”回到这里重新改写；
   每轮最多反问一次
 - 每轮开头清空“本轮”字段，保证后面任何分支都不会读到上一轮的 SQL、回答或反问
@@ -27,6 +28,7 @@ from app.core.conversation import (
     Rewrite,
     format_history,
     merge_clarification,
+    needs_first_turn_check,
     parse_rewrite,
 )
 from app.core.json_repair import LenientJsonOutputParser
@@ -56,8 +58,11 @@ async def contextualize(state: SessionState, runtime: Runtime[DataAgentContext])
     # 反问过一次就不再反问；功能关闭时也不反问
     allow_clarify = conf.enable_clarify and not clarified
 
-    if not history and not clarified and not conf.contextualize_first_turn:
-        # 首轮没有上文可依赖，原样作为新问题
+    first_turn_check = conf.contextualize_first_turn or (
+        allow_clarify and needs_first_turn_check(user_input)
+    )
+    if not history and not clarified and not first_turn_check:
+        # 首轮没有上文可依赖，原样作为新问题；只有说不清时间范围的首轮才交给模型判断要不要反问
         rewrite = Rewrite(INTENT_NEW, user_input)
         writer({"type": "progress", "step": step, "status": "success"})
     else:
@@ -75,7 +80,7 @@ async def contextualize(state: SessionState, runtime: Runtime[DataAgentContext])
                     "question": user_input,
                 }
             )
-            rewrite = parse_rewrite(output, user_input, allow_clarify)
+            rewrite = parse_rewrite(output, user_input, allow_clarify, clarified)
             writer({"type": "progress", "step": step, "status": "success"})
         except Exception as e:
             # 改写只是锦上添花：失败时退回“按原话当作新问题”，不让整轮问数中断
