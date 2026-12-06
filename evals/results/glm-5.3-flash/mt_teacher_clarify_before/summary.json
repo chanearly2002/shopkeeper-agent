@@ -12,7 +12,9 @@
     "llm_cache": {
       "hits": 255,
       "misses": 140
-    }
+    },
+    "accuracy_before_rescore": 0.9672,
+    "rescored_rounding": "2026-12-06 用 evals/rescore.py 重判：只靠舍入规则判对的作答，去掉输出列上的舍入函数重新执行再判（evals/rounding.py）"
   },
   "total": 61,
   "passed": 59,
@@ -106,6 +108,9 @@
   "avg_tokens": 18712.2,
   "avg_seconds": 33.45,
   "lint_flagged": 0,
+  "rounding_checks": {
+    "只靠舍入规则判对：去掉舍入后仍与标准答案相等": 1
+  },
   "error_types": {
     "意图错误": 2
   },

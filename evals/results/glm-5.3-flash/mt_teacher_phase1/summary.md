@@ -6,6 +6,7 @@
 - 意图准确率：100.0%（24 个追问轮）
 - 必过对话失败：mt_change_dim_01
 - 每轮平均 LLM 调用 6.52 次、17782.2 tokens、耗时 10.94 秒
+- 直接基于上一轮结果回答 0 轮，发起反问 0 轮
 
 > teacher forcing 下每一轮都基于标准历史作答，整段对话成功率只说明“每一轮单独都答对”，真实体验以自由对话模式为准
 
@@ -28,10 +29,27 @@
 | 流程异常 | 1 |
 | 结果不符 | 1 |
 
+## 舍入复核
+
+只靠“接受四舍五入”才判对的作答，去掉 SQL 输出列上的舍入函数重新执行再判（evals/rounding.py）。
+
+| 结论 | 次数 |
+| --- | --- |
+| 只靠舍入规则判对：去掉舍入后仍与标准答案相等 | 1 |
+
+## 按错误类型统计
+
+| 错误类型 | 次数 |
+| --- | --- |
+| 未匹配（见结构差异） | 2 |
+| 流程异常 | 1 |
+
 ## 失败明细
 
-| 对话 | 轮次 | 环节 | 意图（标准/预测） | 改写（预测 / 标准） | 说明 |
-| --- | --- | --- | --- | --- | --- |
-| mt_change_dim_01 | 3 | 过滤误删 | followup/followup | 2025 年第二季度各平台的销售额 / 2025 年第二季度每个月各平台的销售额 | tables:dim_date |
-| mt_result_ref_03 | 1 | 流程异常 | new/new |  | Invalid json output: [   “支付订单数” ] For troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/OU |
-| mt_correction_02 | 2 | 结果不符 | followup/followup | 2025 年美妆个护类目的销量是多少？ / 2025 年美妆个护类目的销量是多少件？ |  |
+| 对话 | 轮次 | 环节 | 错误类型 | 意图（标准/预测） | 改写（预测 / 标准） | 说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| mt_change_dim_01 | 3 | 过滤误删 | 未匹配（见结构差异） | followup/followup | 2025 年第二季度各平台的销售额 / 2025 年第二季度每个月各平台的销售额 | tables:dim_date |
+| mt_result_ref_03 | 1 | 流程异常 | 流程异常 | new/new |  | Invalid json output: [   “支付订单数” ] For troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/OU |
+| mt_correction_02 | 2 | 结果不符 | 未匹配（见结构差异） | followup/followup | 2025 年美妆个护类目的销量是多少？ / 2025 年美妆个护类目的销量是多少件？ |  |
+
+> teacher forcing 下每一轮都基于标准历史作答，整段对话成功率只说明“每一轮单独都答对”，真实体验以自由对话模式为准

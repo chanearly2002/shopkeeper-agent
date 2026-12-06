@@ -2,7 +2,7 @@
 
 - 答题方式：`agent`；评测集：`evals/datasets/traps.yaml`；题目数：100
 - 配置：few-shot 示例 开；SQL 语义检查 开
-- **准确率：92.0%**（92/100）
+- **准确率：91.0%**（91/100）
 - 必过题失败：activity_01
 - 平均 LLM 调用 6.05 次、19636.9 tokens、耗时 16.75 秒；最终 SQL 仍有语义检查提示的题 1 道
 
@@ -22,7 +22,7 @@
 | activity | 10 | 8 | 80% |
 | date_role | 10 | 10 | 100% |
 | distinct | 10 | 10 | 100% |
-| fanout | 10 | 8 | 80% |
+| fanout | 10 | 7 | 70% |
 | funnel | 10 | 8 | 80% |
 | order_vs_pay | 10 | 10 | 100% |
 | refund | 10 | 10 | 100% |
@@ -34,19 +34,37 @@
 
 | 环节 | 题数 |
 | --- | --- |
-| 结果不符 | 5 |
+| 结果不符 | 6 |
 | 过滤误删 | 2 |
+| 流程异常 | 1 |
+
+## 舍入复核
+
+只靠“接受四舍五入”才判对的作答，去掉 SQL 输出列上的舍入函数重新执行再判（evals/rounding.py）。
+
+| 结论 | 次数 |
+| --- | --- |
+| 只靠舍入规则判对：去掉舍入后仍与标准答案相等 | 8 |
+| 只靠舍入规则判对：去掉舍入后与标准答案不等，判错 | 1 |
+
+## 按错误类型统计
+
+| 错误类型 | 次数 |
+| --- | --- |
+| 未匹配（见结构差异） | 7 |
+| 下单口径（不限已支付、按下单日期） | 1 |
 | 流程异常 | 1 |
 
 ## 失败明细
 
-| 题目 | 问法 | 环节 | 说明 |
-| --- | --- | --- | --- |
-| fanout_04 | question | 结果不符 |  |
-| fanout_04 | paraphrase_1 | 结果不符 |  |
-| snowflake_03 | paraphrase_1 | 结果不符 |  |
-| activity_01 | question | 过滤误删 | tables:fact_order |
-| activity_01 | paraphrase_1 | 过滤误删 | tables:fact_order |
-| relative_time_05 | paraphrase_1 | 流程异常 | OutputParserException: Invalid json output: [   “销售额”，   “销售额同比增长率”，   “同比增长率”，   “同比增速”，   “同比增幅”，   “销售收入”，   “销售金额”，  |
-| funnel_03 | paraphrase_1 | 结果不符 |  |
-| funnel_04 | question | 结果不符 |  |
+| 题目 | 问法 | 环节 | 错误类型 | 干预推断 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| fanout_04 | question | 结果不符 | 未匹配（见结构差异） | - |  |
+| fanout_04 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - |  |
+| fanout_05 | paraphrase_1 | 结果不符 | 下单口径（不限已支付、按下单日期） | - | 只靠舍入规则判对：去掉舍入后与标准答案不等，判错；缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 下单（order_time），标准 支付（pay_date_id） |
+| snowflake_03 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - |  |
+| activity_01 | question | 过滤误删 | 未匹配（见结构差异） | - | tables:fact_order |
+| activity_01 | paraphrase_1 | 过滤误删 | 未匹配（见结构差异） | - | tables:fact_order |
+| relative_time_05 | paraphrase_1 | 流程异常 | 流程异常 | - | OutputParserException: Invalid json output: [   “销售额”，   “销售额同比增长率”，   “同比增长率”，   “同比增速”，   “同比增幅”，   “销售收入”，   “销售金额”，   “营业额”，   “销售额同比增速”，   “YoY增长率” ] For t |
+| funnel_03 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - |  |
+| funnel_04 | question | 结果不符 | 未匹配（见结构差异） | - |  |

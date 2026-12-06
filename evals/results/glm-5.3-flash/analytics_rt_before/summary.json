@@ -12,7 +12,9 @@
       "hits": 127,
       "misses": 5
     },
-    "note": "默认配置（glm-5.3-flash），--paraphrases；相对时间换算的“改动前”：用改动前的代码（提交 3927c70）在同一份 LLM 缓存上回放，与 analytics_rt 严格配对（提示词没变的调用都命中缓存）"
+    "note": "默认配置（glm-5.3-flash），--paraphrases；相对时间换算的“改动前”：用改动前的代码（提交 3927c70）在同一份 LLM 缓存上回放，与 analytics_rt 严格配对（提示词没变的调用都命中缓存）",
+    "accuracy_before_rescore": 0.8182,
+    "rescored_rounding": "2026-12-06 用 evals/rescore.py 重判：只靠舍入规则判对的作答，去掉输出列上的舍入函数重新执行再判（evals/rounding.py）"
   },
   "total": 22,
   "passed": 18,
@@ -95,6 +97,9 @@
   "avg_tokens": 22119.2,
   "avg_seconds": 25.52,
   "lint_flagged": 0,
+  "rounding_checks": {
+    "只靠舍入规则判对：去掉舍入后仍与标准答案相等": 4
+  },
   "error_types": {
     "先筛选再开窗，取数范围不够": 2,
     "未匹配（见结构差异）": 2

@@ -13,7 +13,9 @@
       "misses": 65
     },
     "note": "默认配置（glm-5.3-flash），--paraphrases；程序换算相对时间之后（第二版提示：不写具体字段名），与 quickfix_rt_before 用同一份 LLM 缓存配对回放",
-    "gate_review": "门禁（与 quickfix 基线比）判为退化，98% → 95%，由对变错 distinct_05、fanout_05、snowflake_04 的换问法。逐条核对：distinct_05 在提示词相同的两次采样里一对一错（quickfix 对、quickfix_rt_before 错，按退款完成时间筛选），与改动无关；fanout_05 改动前的“答对”是尺子误判（同样漏了已支付过滤、按下单日期筛选，ROUND 到两位小数后 2.16 恰好等于标准值 2.1588 的舍入）；真正由对变错的只有 snowflake_04（item_amount 代替 pay_amount，时间筛选正确）。与严格配对的 quickfix_rt_before（97%）比：有相对时间提示的 55 次作答 53 → 51（扣掉误判为 52 → 51），没有提示的 45 次 44 → 44 且 SQL 逐字相同。结论：对 glm-5.3-flash 看不出效果，基线暂不更新"
+    "gate_review": "门禁（与 quickfix 基线比）判为退化，98% → 95%，由对变错 distinct_05、fanout_05、snowflake_04 的换问法。逐条核对：distinct_05 在提示词相同的两次采样里一对一错（quickfix 对、quickfix_rt_before 错，按退款完成时间筛选），与改动无关；fanout_05 改动前的“答对”是尺子误判（同样漏了已支付过滤、按下单日期筛选，ROUND 到两位小数后 2.16 恰好等于标准值 2.1588 的舍入）；真正由对变错的只有 snowflake_04（item_amount 代替 pay_amount，时间筛选正确）。与严格配对的 quickfix_rt_before（97%）比：有相对时间提示的 55 次作答 53 → 51（扣掉误判为 52 → 51），没有提示的 45 次 44 → 44 且 SQL 逐字相同。结论：对 glm-5.3-flash 看不出效果，基线暂不更新。后来：舍入复核（evals/rounding.py）重判后，fanout_05 换问法在 quickfix 和 quickfix_rt_before 里也判错，基线于 2026-12-06 更新为本结果（95%）",
+    "accuracy_before_rescore": 0.95,
+    "rescored_rounding": "2026-12-06 用 evals/rescore.py 重判：只靠舍入规则判对的作答，去掉输出列上的舍入函数重新执行再判（evals/rounding.py）"
   },
   "total": 100,
   "passed": 95,
@@ -97,6 +99,9 @@
   "avg_tokens": 19585.5,
   "avg_seconds": 35.99,
   "lint_flagged": 0,
+  "rounding_checks": {
+    "只靠舍入规则判对：去掉舍入后仍与标准答案相等": 9
+  },
   "error_types": {
     "未匹配（见结构差异）": 3,
     "下单口径（不限已支付、按下单日期）": 1,
