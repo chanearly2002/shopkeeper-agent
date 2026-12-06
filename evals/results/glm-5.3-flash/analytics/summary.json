@@ -10,17 +10,18 @@
     "llm_cache": {
       "hits": 0,
       "misses": 146
-    }
+    },
+    "rescored": "2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）"
   },
   "total": 22,
-  "passed": 15,
-  "accuracy": 0.6818,
+  "passed": 18,
+  "accuracy": 0.8182,
   "must_pass_failed": [],
   "by_category": {
     "cohort": {
       "total": 2,
-      "passed": 0,
-      "accuracy": 0.0
+      "passed": 1,
+      "accuracy": 0.5
     },
     "consecutive": {
       "total": 2,
@@ -59,8 +60,8 @@
     },
     "running_total": {
       "total": 2,
-      "passed": 0,
-      "accuracy": 0.0
+      "passed": 2,
+      "accuracy": 1.0
     },
     "share": {
       "total": 2,
@@ -76,17 +77,17 @@
   "by_difficulty": {
     "hard": {
       "total": 18,
-      "passed": 13,
-      "accuracy": 0.7222
+      "passed": 14,
+      "accuracy": 0.7778
     },
     "medium": {
       "total": 4,
-      "passed": 2,
-      "accuracy": 0.5
+      "passed": 4,
+      "accuracy": 1.0
     }
   },
   "failure_stages": {
-    "结果不符": 5,
+    "结果不符": 2,
     "过滤误删": 2
   },
   "avg_llm_calls": 6.0,
@@ -94,13 +95,12 @@
   "avg_seconds": 114.47,
   "lint_flagged": 0,
   "error_types": {
-    "未匹配（见结构差异）": 6,
+    "未匹配（见结构差异）": 3,
     "本题陷阱（period_compare）": 1
   },
   "diagnosed_stages": {
-    "生成": 3,
-    "不稳定": 3,
-    "召回": 1
+    "生成": 2,
+    "不稳定": 2
   },
   "per_case": {
     "pareto_01#question": true,
@@ -111,13 +111,13 @@
     "mom_01#paraphrase_1": false,
     "moving_avg_01#question": false,
     "moving_avg_01#paraphrase_1": true,
-    "running_total_01#question": false,
-    "running_total_01#paraphrase_1": false,
+    "running_total_01#question": true,
+    "running_total_01#paraphrase_1": true,
     "share_01#question": true,
     "share_01#paraphrase_1": true,
     "first_purchase_01#question": true,
     "first_purchase_01#paraphrase_1": true,
-    "cohort_01#question": false,
+    "cohort_01#question": true,
     "cohort_01#paraphrase_1": false,
     "consecutive_01#question": true,
     "consecutive_01#paraphrase_1": true,

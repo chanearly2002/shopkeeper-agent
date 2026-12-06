@@ -11,7 +11,8 @@
     "llm_cache": {
       "hits": 18,
       "misses": 792
-    }
+    },
+    "rescored": "2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）"
   },
   "total": 100,
   "passed": 38,

@@ -2,7 +2,7 @@
 
 - 答题方式：`agent`；评测集：`evals/datasets/analytics.yaml`；题目数：22
 - 配置：few-shot 示例 开；SQL 语义检查 开
-- **准确率：68.2%**（15/22）
+- **准确率：81.8%**（18/22）
 - 必过题失败：无
 - 平均 LLM 调用 6.0 次、21885.6 tokens、耗时 114.47 秒；最终 SQL 仍有语义检查提示的题 0 道
 
@@ -10,7 +10,7 @@
 
 | 类别 | 题数 | 通过 | 准确率 |
 | --- | --- | --- | --- |
-| cohort | 2 | 0 | 0% |
+| cohort | 2 | 1 | 50% |
 | consecutive | 2 | 2 | 100% |
 | first_purchase | 2 | 2 | 100% |
 | interval | 2 | 1 | 50% |
@@ -18,7 +18,7 @@
 | moving_window | 2 | 1 | 50% |
 | pareto | 2 | 2 | 100% |
 | period_compare | 2 | 1 | 50% |
-| running_total | 2 | 0 | 0% |
+| running_total | 2 | 2 | 100% |
 | share | 2 | 2 | 100% |
 | topn_group | 2 | 2 | 100% |
 
@@ -26,14 +26,14 @@
 
 | 环节 | 题数 |
 | --- | --- |
-| 结果不符 | 5 |
+| 结果不符 | 2 |
 | 过滤误删 | 2 |
 
 ## 按错误类型统计
 
 | 错误类型 | 次数 |
 | --- | --- |
-| 未匹配（见结构差异） | 6 |
+| 未匹配（见结构差异） | 3 |
 | 本题陷阱（period_compare） | 1 |
 
 ## 干预实验推断的出错环节
@@ -42,9 +42,8 @@
 
 | 环节 | 次数 |
 | --- | --- |
-| 生成 | 3 |
-| 不稳定 | 3 |
-| 召回 | 1 |
+| 生成 | 2 |
+| 不稳定 | 2 |
 
 ## 失败明细
 
@@ -52,8 +51,7 @@
 | --- | --- | --- | --- | --- | --- |
 | mom_01 | paraphrase_1 | 结果不符 | 本题陷阱（period_compare） | 生成 | 多了分组：month_id; 少了分组：FLOOR(pay_date_id / 100) |
 | moving_avg_01 | question | 结果不符 | 未匹配（见结构差异） | 不稳定 | 时间筛选的日期角色不同：模型 支付（pay_date_id），标准 date_id、支付（pay_date_id）; 求和字段不同：模型 day_sales、order_amount，标准 order_amount; 多了分组：d; 少了分组：pay_date_id; 窗口函数不同：模型 SUM，标准 AVG |
-| running_total_01 | question | 结果不符 | 未匹配（见结构差异） | 不稳定 | 求和字段不同：模型 monthly_sales、order_amount，标准 order_amount、sales; 多了分组：(pay_date_id DIV 100) % 100; 少了分组：FLOOR(pay_date_id / 100) |
-| running_total_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | 召回 | 时间筛选的日期角色不同：模型 date_id、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 求和字段不同：模型 order_amount，标准 order_amount、sales; 多了分组：month; 少了分组：FLOOR(pay_date_id / 100) |
-| cohort_01 | question | 结果不符 | 未匹配（见结构差异） | 生成 | 多了分组：pay_month、user_cnt; 少了分组：FLOOR(pay_date_id / 100) |
 | cohort_01 | paraphrase_1 | 过滤误删 | 未匹配（见结构差异） | 生成 | 时间筛选的日期角色不同：模型 date_id、first_pay_time、month、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 标准答案对 user_id 去重计数，模型没有去重; 多了分组：month、month_no; 少了分组：FLOOR(pa |
 | interval_01 | question | 过滤误删 | 未匹配（见结构差异） | 不稳定 | 求和字段不同：模型 无，标准 gap |
+
+> 2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）；重判前准确率 68.2%

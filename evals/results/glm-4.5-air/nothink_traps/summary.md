@@ -115,3 +115,5 @@
 | funnel_04 | paraphrase_1 | SQL不可执行 | SQL不可执行 | 生成 | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1111, 'Invalid use of group function') |
 | funnel_05 | question | 结果不符 | 未匹配（见结构差异） | 生成 | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id，标准 date_id、支付（pay_date_id）; 标准答案对 user_id 去重计数，模型没有去重; 少了取值条件：浏览 |
 | funnel_05 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | 生成 | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id，标准 date_id、支付（pay_date_id）; 标准答案对 user_id 去重计数，模型没有去重; 少了取值条件：浏览; 多了取值条件：APP、H5、PC、小程序 |
+
+> 2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）；重判前准确率 38.0%

@@ -73,3 +73,5 @@
 | median_01 | question | SQL不可执行 | SQL不可执行 | 生成 | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the righ |
 | median_01 | paraphrase_1 | SQL不可执行 | SQL不可执行 | 生成 | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the righ |
 | interval_01 | question | 召回遗漏 | 未匹配（见结构差异） | 生成 | 求和字段不同：模型 无，标准 gap; 窗口函数不同：模型 无，标准 LAG |
+
+> 2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）；重判前准确率 13.6%

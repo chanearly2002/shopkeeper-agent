@@ -6,15 +6,6 @@
 - 必过题失败：activity_01
 - 平均 LLM 调用 6.12 次、19989.2 tokens、耗时 23.07 秒；最终 SQL 仍有语义检查提示的题 1 道
 
-## 与基线比较
-
-- 结论：**需人工确认**
-- 比较范围：全部 100 次作答；准确率 91.0% → 98.0%
-- 由对变错：funnel_04#question
-- 由错变对：activity_01#question, fanout_04#paraphrase_1, fanout_04#question, funnel_03#paraphrase_1, relative_time_02#paraphrase_1, relative_time_04#paraphrase_1, relative_time_05#paraphrase_1, snowflake_03#paraphrase_1
-- 基线里就失败的必过题（仍未修复，不算退化）：activity_01
-- 准确率没有超过阈值，但有作答由对变错：确认是改动的副作用还是噪声后，再决定是否用 --save-baseline 更新基线
-
 ## 分类别
 
 | 类别 | 题数 | 通过 | 准确率 |
@@ -36,9 +27,18 @@
 | --- | --- |
 | 结果不符 | 2 |
 
+## 按错误类型统计
+
+| 错误类型 | 次数 |
+| --- | --- |
+| 未匹配（见结构差异） | 1 |
+| 日期角色：按下单日期筛选 | 1 |
+
 ## 失败明细
 
-| 题目 | 问法 | 环节 | 说明 |
-| --- | --- | --- | --- |
-| activity_01 | paraphrase_1 | 结果不符 |  |
-| funnel_04 | question | 结果不符 |  |
+| 题目 | 问法 | 环节 | 错误类型 | 干预推断 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| activity_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - | 多了表：dim_sku; 多了分组：sku_name |
+| funnel_04 | question | 结果不符 | 日期角色：按下单日期筛选 | - | 时间筛选的日期角色不同：模型 下单（order_time），标准 支付（pay_date_id） |
+
+> 2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）；重判前准确率 98.0%
