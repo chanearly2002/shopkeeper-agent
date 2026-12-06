@@ -12,7 +12,14 @@
       "hits": 7,
       "misses": 146
     },
-    "note": "LLM_MODEL=glm-4.5-air LLM_THINKING=false，--paraphrases，无 --diagnose；相对时间换算之前的代码，重新录制缓存（与 nothink_* 是两次独立调用，用作相对时间换算的“改动前”）"
+    "note": "LLM_MODEL=glm-4.5-air LLM_THINKING=false，--paraphrases，无 --diagnose；相对时间换算之前的代码，重新录制缓存（与 nothink_* 是两次独立调用，用作相对时间换算的“改动前”）",
+    "error_types_before": {
+      "未匹配（见结构差异）": 14,
+      "SQL不可执行": 4,
+      "本题陷阱（period_compare）": 1,
+      "本题陷阱（consecutive）": 1
+    },
+    "rediagnosed": "2026-12-06 用当前 evals/mutations.py 重新做变异匹配（不调用 LLM），原来的错误类型统计见 error_types_before"
   },
   "total": 22,
   "passed": 2,
@@ -99,7 +106,7 @@
   "error_types": {
     "未匹配（见结构差异）": 14,
     "SQL不可执行": 4,
-    "本题陷阱（period_compare）": 1,
+    "先筛选再开窗，取数范围不够": 1,
     "本题陷阱（consecutive）": 1
   },
   "diagnosed_stages": {},

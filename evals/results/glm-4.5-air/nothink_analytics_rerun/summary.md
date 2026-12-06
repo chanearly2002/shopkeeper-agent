@@ -36,7 +36,7 @@
 | --- | --- |
 | 未匹配（见结构差异） | 14 |
 | SQL不可执行 | 4 |
-| 本题陷阱（period_compare） | 1 |
+| 先筛选再开窗，取数范围不够 | 1 |
 | 本题陷阱（consecutive） | 1 |
 
 ## 失败明细
@@ -47,7 +47,7 @@
 | pareto_01 | paraphrase_1 | 过滤误删 | 未匹配（见结构差异） | - | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1054, "Unknown column 'cumulative_ratio' in 'field list'") |
 | topn_group_01 | question | 结果不符 | 未匹配（见结构差异） | - | 窗口函数不同：模型 无，标准 ROWNUMBER; 多了 LIMIT |
 | topn_group_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 窗口函数不同：模型 无，标准 ROWNUMBER; 多了 LIMIT |
-| mom_01 | question | 结果不符 | 本题陷阱（period_compare） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 求和字段不同：模型 无，标准 order_amount; 多了分组：month; 少了分组：FLOOR |
+| mom_01 | question | 结果不符 | 先筛选再开窗，取数范围不够 | - | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 求和字段不同：模型 无，标准 order_amount; 多了分组：month; 少了分组：FLOOR |
 | mom_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 多了分组：month; 少了分组：FLOOR(pay_date_id / 100) |
 | moving_avg_01 | question | SQL不可执行 | SQL不可执行 | - | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(3593, "You cannot use the window function 'sum' in this context.'") |
 | moving_avg_01 | paraphrase_1 | SQL不可执行 | SQL不可执行 | - | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(3593, "You cannot use the window function 'sum' in this context.'") |

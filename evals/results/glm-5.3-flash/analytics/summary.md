@@ -34,7 +34,7 @@
 | 错误类型 | 次数 |
 | --- | --- |
 | 未匹配（见结构差异） | 3 |
-| 本题陷阱（period_compare） | 1 |
+| 先筛选再开窗，取数范围不够 | 1 |
 
 ## 干预实验推断的出错环节
 
@@ -49,7 +49,7 @@
 
 | 题目 | 问法 | 环节 | 错误类型 | 干预推断 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| mom_01 | paraphrase_1 | 结果不符 | 本题陷阱（period_compare） | 生成 | 多了分组：month_id; 少了分组：FLOOR(pay_date_id / 100) |
+| mom_01 | paraphrase_1 | 结果不符 | 先筛选再开窗，取数范围不够 | 生成 | 多了分组：month_id; 少了分组：FLOOR(pay_date_id / 100) |
 | moving_avg_01 | question | 结果不符 | 未匹配（见结构差异） | 不稳定 | 时间筛选的日期角色不同：模型 支付（pay_date_id），标准 date_id、支付（pay_date_id）; 求和字段不同：模型 day_sales、order_amount，标准 order_amount; 多了分组：d; 少了分组：pay_date_id; 窗口函数不同：模型 SUM，标准 AVG |
 | cohort_01 | paraphrase_1 | 过滤误删 | 未匹配（见结构差异） | 生成 | 时间筛选的日期角色不同：模型 date_id、first_pay_time、month、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 标准答案对 user_id 去重计数，模型没有去重; 多了分组：month、month_no; 少了分组：FLOOR(pa |
 | interval_01 | question | 过滤误删 | 未匹配（见结构差异） | 不稳定 | 求和字段不同：模型 无，标准 gap |

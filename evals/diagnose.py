@@ -17,6 +17,8 @@
 执行 SQL 的函数由调用方传入（evals/runner.py 的 execute），避免与 runner 循环导入。
 也可以单独运行，给已有的评测结果补上错误类型和结构差异（不调用 LLM）：
     uv run python -m evals.diagnose evals/results/glm-5.3-flash/evalfix
+加 --write 时把新的错误类型写回 results.jsonl、summary.json 和 summary.md
+（新增变异算子后给已提交的结果重新归因用；原来的错误类型统计记在 meta.error_types_before）
 """
 
 import argparse
@@ -25,6 +27,7 @@ import json
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 
 from langchain_core.globals import get_llm_cache, set_llm_cache
@@ -206,6 +209,7 @@ async def intervene(
         "term_infos": knowledge.get("term_infos", []),
         "example_infos": knowledge.get("example_infos", []),
         "date_info": extra["date_info"],
+        "time_ranges": extra.get("time_ranges", ""),
         "db_info": extra["db_info"],
         "correct_attempts": 0,
     }
@@ -242,7 +246,21 @@ async def intervene(
 # ---------------------------------------------------------------------------
 
 
-async def rediagnose(run_dir: Path, dataset: Path | None) -> list[dict]:
+def _dataset_of(run_dir: Path, multiturn: bool) -> Path:
+    """评测结果对应的评测集：优先取 summary.json 里记录的，没有时按单轮 / 多轮取默认"""
+    summary = run_dir / "summary.json"
+    if summary.exists():
+        recorded = json.loads(summary.read_text(encoding="utf-8"))["meta"].get(
+            "dataset"
+        )
+        if recorded:
+            return Path(recorded)
+    return MULTITURN_DATASET if multiturn else DEFAULT_DATASET
+
+
+async def rediagnose(
+    run_dir: Path, dataset: Path | None, write: bool = False
+) -> list[dict]:
     """读取 results.jsonl，对答错且有 SQL 的作答重新做变异匹配和结构差异"""
     from app.clients.mysql_client_manager import dw_mysql_client_manager
     from evals.runner import execute
@@ -253,10 +271,7 @@ async def rediagnose(run_dir: Path, dataset: Path | None) -> list[dict]:
     ]
     multiturn = any("turn" in r for r in rows)
     items = {
-        i["id"]: i
-        for i in load_dataset(
-            dataset or (MULTITURN_DATASET if multiturn else DEFAULT_DATASET)
-        )
+        i["id"]: i for i in load_dataset(dataset or _dataset_of(run_dir, multiturn))
     }
     cache: dict = {}
     report = []
@@ -285,17 +300,68 @@ async def rediagnose(run_dir: Path, dataset: Path | None) -> list[dict]:
                 if pred is not None
                 else None
             )
+            facts = explain(r["sql"], turn["gold_sql"])
             report.append(
                 {
                     "case": f"{r['case_id']}#{r.get('turn') or r['variant']}",
                     "stage": r.get("stage"),
+                    "before": r.get("error_type"),
                     "error_type": kind,
-                    "diff_facts": explain(r["sql"], turn["gold_sql"]),
+                    "diff_facts": facts,
                 }
             )
+            r["error_type"], r["diff_facts"] = kind, facts
     finally:
         await dw_mysql_client_manager.close()
+    if write:
+        _write_back(run_dir, rows, multiturn)
     return report
+
+
+def _write_back(run_dir: Path, rows: list[dict], multiturn: bool) -> None:
+    """把重新归因的错误类型写回结果文件，汇总里的错误类型统计和 Markdown 报告一并更新"""
+    from evals.scoring import (
+        CaseResult,
+        TurnResult,
+        failure_kind,
+        render_dialog_markdown,
+        render_markdown,
+    )
+
+    kind = TurnResult if multiturn else CaseResult
+    results = [kind(**r) for r in rows]
+    (run_dir / "results.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        encoding="utf-8",
+    )
+    path = run_dir / "summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    meta = summary["meta"]
+    meta.setdefault("error_types_before", summary.get("error_types", {}))
+    meta["rediagnosed"] = (
+        f"{date.today().isoformat()} 用当前 evals/mutations.py 重新做变异匹配（不调用 LLM），"
+        "原来的错误类型统计见 error_types_before"
+    )
+    summary["error_types"] = dict(
+        Counter(failure_kind(r) for r in results if not r.passed).most_common()
+    )
+    path.write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    render = render_dialog_markdown if multiturn else render_markdown
+    md_path = run_dir / "summary.md"
+    # 报告末尾手写的说明（如重判记录，以“> ”开头）保留下来
+    notes = [
+        line
+        for line in (md_path.read_text(encoding="utf-8") if md_path.exists() else "")
+        .rstrip()
+        .splitlines()
+        if line.startswith("> ")
+    ]
+    text = render(summary, results, meta).rstrip()
+    if notes:
+        text += "\n\n" + "\n".join(notes)
+    md_path.write_text(text + "\n", encoding="utf-8")
 
 
 def main():
@@ -303,12 +369,24 @@ def main():
         description="给已有评测结果补上错误类型和结构差异（不调用 LLM）"
     )
     parser.add_argument("run_dir", type=Path, help="含 results.jsonl 的目录")
-    parser.add_argument("-d", "--dataset", type=Path)
+    parser.add_argument(
+        "-d", "--dataset", type=Path, help="默认取 summary.json 里记录的评测集"
+    )
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="把新的错误类型写回 results.jsonl、summary.json、summary.md",
+    )
     args = parser.parse_args()
-    report = asyncio.run(rediagnose(args.run_dir, args.dataset))
+    report = asyncio.run(rediagnose(args.run_dir, args.dataset, args.write))
     for r in report:
+        change = (
+            f"（原来：{r['before'] or '未匹配'}）"
+            if r["before"] != r["error_type"]
+            else ""
+        )
         print(
-            f"{r['case']:<32} 原归因 {r['stage']:<6} 错误类型：{r['error_type'] or '未匹配'}"
+            f"{r['case']:<32} 原归因 {r['stage']:<6} 错误类型：{r['error_type'] or '未匹配'}{change}"
         )
         for fact in r["diff_facts"]:
             print(f"{'':<34}- {fact}")

@@ -11,7 +11,12 @@
       "hits": 0,
       "misses": 146
     },
-    "rescored": "2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）"
+    "rescored": "2026-12-06 用当前 evals/compare.py 重判（年月标签双向互认、4 位小数标准值精度规则）",
+    "error_types_before": {
+      "未匹配（见结构差异）": 3,
+      "本题陷阱（period_compare）": 1
+    },
+    "rediagnosed": "2026-12-06 用当前 evals/mutations.py 重新做变异匹配（不调用 LLM），原来的错误类型统计见 error_types_before"
   },
   "total": 22,
   "passed": 18,
@@ -96,7 +101,7 @@
   "lint_flagged": 0,
   "error_types": {
     "未匹配（见结构差异）": 3,
-    "本题陷阱（period_compare）": 1
+    "先筛选再开窗，取数范围不够": 1
   },
   "diagnosed_stages": {
     "生成": 2,
