@@ -1,8 +1,9 @@
 /**
  * 智能体接口客户端
- * 封装后端 /api/query SSE 流式接口请求与事件解析逻辑，请求带上会话 id 以支持多轮追问
+ * 封装后端 /api/query SSE 流式接口请求与事件解析逻辑，请求带上会话 id 以支持多轮追问；
+ * 以及历史会话的列表、恢复和删除接口（/api/sessions）
  */
-import type { AgentEvent } from "../types/agent";
+import type { AgentEvent, SessionDetail, SessionSummary } from "../types/agent";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "";
 
@@ -82,5 +83,35 @@ function parseSseChunk(chunk: string): AgentEvent | null {
       type: "error",
       message: `无法解析后端事件：${payload}`,
     };
+  }
+}
+
+/** 历史会话列表，按最近使用排序 */
+export async function listSessions(): Promise<SessionSummary[]> {
+  const response = await fetch(`${API_BASE_URL}/api/sessions`);
+  if (!response.ok) {
+    throw new Error(`读取历史会话失败：HTTP ${response.status}`);
+  }
+  const body = (await response.json()) as { sessions: SessionSummary[] };
+  return body.sessions;
+}
+
+/** 读取一个会话的全部记录；会话不存在（已删除或换了数据库文件）时返回 null */
+export async function getSession(threadId: string): Promise<SessionDetail | null> {
+  const response = await fetch(`${API_BASE_URL}/api/sessions/${encodeURIComponent(threadId)}`);
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`读取会话失败：HTTP ${response.status}`);
+  }
+  return (await response.json()) as SessionDetail;
+}
+
+/** 删除一个会话（展示记录和检查点一起删除） */
+export async function deleteSession(threadId: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/sessions/${encodeURIComponent(threadId)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(`删除会话失败：HTTP ${response.status}`);
   }
 }

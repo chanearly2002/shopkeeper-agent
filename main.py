@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.lifespan import lifespan
 from app.api.routers.query_router import query_router
+from app.api.routers.session_router import session_router
 from app.conf.app_config import app_config
 from app.core.context import request_id_ctx_var
 
@@ -29,6 +30,8 @@ app.add_middleware(
 
 # 把查询路由注册进应用；没有挂载时，/docs 和真实 HTTP 请求都访问不到该接口
 app.include_router(query_router)
+# 历史会话：列表、恢复、删除
+app.include_router(session_router)
 
 
 @app.middleware("http")

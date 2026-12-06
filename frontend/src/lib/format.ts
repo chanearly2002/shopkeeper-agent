@@ -13,6 +13,21 @@ export function formatTime(timestamp: number) {
   }).format(timestamp);
 }
 
+/** 历史会话的更新时间：今天显示时分，今年显示月日，更早显示年月日 */
+export function formatSessionTime(iso: string) {
+  const time = new Date(iso);
+  if (Number.isNaN(time.getTime())) return "";
+  const now = new Date();
+  if (time.toDateString() === now.toDateString()) {
+    return formatTime(time.getTime());
+  }
+  return new Intl.DateTimeFormat("zh-CN", {
+    ...(time.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+    month: "numeric",
+    day: "numeric",
+  }).format(time);
+}
+
 export function summarizeResult(data: unknown) {
   if (Array.isArray(data)) {
     return data.length > 0 ? `查询完成，共 ${data.length} 行结果。` : "查询完成，结果为空。";

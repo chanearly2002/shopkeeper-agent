@@ -9,9 +9,11 @@
    或金额较大时取整）也视为相等；比率列（标准值都在 [-1, 1] 内且不全是整数）允许整体是标准答案的
    100 倍（比率 vs 百分数），计数、金额等其他列不允许
 4. 日期统一转成 ISO 字符串，Decimal 和整数统一转成 float，字符串去掉首尾空白
-5. 时间标签换算：一列预测值整体是“年月”标签（'2025-01'、202501、'2025年1月'）且只涉及一个年份时，
-   可以按月份数字与标准列比较；日期 '2025-12-25' 与日期键 20251225 互相认可。
-   标准 SQL 常按 dim_date.month 输出 1~12，模型常输出带年份的月份，两者业务上相同
+5. 时间标签换算：年月标签的各种写法（'2025-01'、202501、'2025年1月'）互相认可；只涉及一个年份时，
+   年月标签与月份数字 1~12 双向认可（标准答案按 dim_date.month 输出、模型输出带年份的月份，或者反过来）；
+   日期 '2025-12-25' 与日期键 20251225 互相认可。两边都是年月标签时按（年, 月）比较，年份不同不算相等
+6. 标准值正好有 4 位小数（MySQL 除法和整数 AVG 的默认精度，如 19 / 53 = 0.3585）时，
+   预测值落在它的四舍五入区间内（相差不超过 0.00005）也算相等，模型用浮点运算得到 0.358490… 不会被误判
 
 本模块是纯函数，不依赖数据库和项目配置，方便单元测试
 """
@@ -22,6 +24,14 @@ from decimal import Decimal
 from typing import Any
 
 REL_TOL = 1e-9
+# 标准列可用的形式，以及每种形式能和预测列的哪些形式比较：
+# 带年份的年月只和带年份的年月比，月份数字只和月份数字比，避免把 2024 年的 1 月当成 2025 年的 1 月
+GOLD_VIEWS = {"raw", "ym", "month"}
+COMPARABLE = {
+    "raw": {"raw", "month", "date", "ym"},
+    "ym": {"ym"},
+    "month": {"raw"},
+}
 # 比率列允许用百分数表示
 SCALES = (1, 100)
 # 多重集合比较时，超过这个行数只用贪心匹配（精确的二分图匹配是 O(n³)，大结果集太慢）
@@ -84,15 +94,22 @@ def _as_date_key(value: Any) -> Any:
 
 def column_views(values: list) -> dict[str, list]:
     """
-    一列预测值可以参与比较的几种形式：原始值，以及满足条件时换算后的月份、日期
+    一列值可以参与比较的几种形式：原始值，以及满足条件时换算后的年月、月份、日期
 
-    月份换算要求整列都是年月标签且只有一个年份，否则“1 月”指哪年说不清，不做换算
+    - ym：整列都是年月标签时，统一成 年*100+月（'2025-01' 和 202501 都是 202501.0）
+    - month：整列都是年月标签且只有一个年份时的月份数字；多个年份时“1 月”指哪年说不清，不做换算
+    - date：日期与日期键互转
     """
     views = {"raw": values}
     non_null = [v for v in values if v is not None]
     if not non_null:
         return views
     parsed = [_year_month(v) for v in non_null]
+    if all(parsed):
+        views["ym"] = [
+            None if v is None else float(_year_month(v)[0] * 100 + _year_month(v)[1])
+            for v in values
+        ]
     if all(parsed) and len({p[0] for p in parsed}) == 1:
         views["month"] = [
             None if v is None else float(_year_month(v)[1]) for v in values
@@ -121,8 +138,13 @@ def values_equal(pred: Any, gold: Any, scale: int = 1) -> bool:
             return True
         # 预测值做了四舍五入：把标准值按同样的小数位数取整后比较
         digits = _decimals(pred)
-        if 1 <= digits <= 4 or (digits == 0 and abs(expected) >= 1000):
-            return round(expected, digits) == round(pred, digits)
+        if (1 <= digits <= 4 or (digits == 0 and abs(expected) >= 1000)) and round(
+            expected, digits
+        ) == round(pred, digits):
+            return True
+        # 标准值本身是 MySQL 按 4 位小数舍入的结果，预测值是更精确的值
+        if _decimals(expected) == 4 and abs(pred - expected) <= 0.5e-4 + 1e-12:
+            return True
         return False
     return pred == gold
 
@@ -222,7 +244,13 @@ def results_equal(
     if len(pred_cols) < len(gold_cols):
         return False
 
-    gold_data = {c: [normalize(r[c]) for r in gold] for c in gold_cols}
+    # 标准列也可能有多种形式（原始值、统一后的年月、月份），键为 (列名, 形式)
+    gold_data = {
+        (c, view): values
+        for c in gold_cols
+        for view, values in column_views([normalize(r[c]) for r in gold]).items()
+        if view in GOLD_VIEWS
+    }
     # 每个预测列可能有多种形式（原始值、换算成月份或日期），键为 (列名, 形式)
     pred_data = {
         (c, view): values
@@ -230,14 +258,17 @@ def results_equal(
         for view, values in column_views([normalize(r[c]) for r in pred]).items()
     }
 
-    # 先找出每个标准列可能对应的 ((预测列, 形式), 倍数)
-    candidates: list[list[tuple[tuple[str, str], int]]] = []
+    # 先找出每个标准列可能对应的 ((预测列, 形式), 标准列形式, 倍数)
+    candidates: list[list[tuple[tuple[str, str], str, int]]] = []
     for gc in gold_cols:
         options = [
-            (key, s)
+            (key, gview, s)
+            for gview in ("raw", "ym", "month")
+            if (gc, gview) in gold_data
             for key in pred_data
-            for s in _scales_for(gold_data[gc])
-            if _column_matches(pred_data[key], gold_data[gc], s, order_matters)
+            if key[1] in COMPARABLE[gview]
+            for s in _scales_for(gold_data[(gc, gview)])
+            if _column_matches(pred_data[key], gold_data[(gc, gview)], s, order_matters)
         ]
         if not options:
             return False
@@ -247,18 +278,23 @@ def results_equal(
     def search(i: int, used: set[str], chosen: list) -> bool:
         if i == len(gold_cols):
             pred_rows = [
-                tuple(pred_data[key][r] for key, _ in chosen) for r in range(len(pred))
+                tuple(pred_data[key][r] for key, _, _ in chosen)
+                for r in range(len(pred))
             ]
             gold_rows = [
-                tuple(gold_data[gc][r] for gc in gold_cols) for r in range(len(gold))
+                tuple(
+                    gold_data[(gc, gview)][r]
+                    for gc, (_, gview, _) in zip(gold_cols, chosen)
+                )
+                for r in range(len(gold))
             ]
             return _rows_match(
-                pred_rows, gold_rows, tuple(s for _, s in chosen), order_matters
+                pred_rows, gold_rows, tuple(s for _, _, s in chosen), order_matters
             )
-        for key, s in candidates[i]:
+        for key, gview, s in candidates[i]:
             column = key[0]
             if column not in used and search(
-                i + 1, used | {column}, chosen + [(key, s)]
+                i + 1, used | {column}, chosen + [(key, gview, s)]
             ):
                 return True
         return False

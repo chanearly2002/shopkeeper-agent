@@ -32,7 +32,7 @@ def test_analytics_dataset_is_well_formed():
 
 def test_multiturn_dataset_is_well_formed():
     items = load_dataset(MULTITURN_DATASET)
-    assert len(items) == 22
+    assert len(items) == 28
     assert all(len(item["turns"]) >= 2 for item in items)
     assert check_structure(items, per_category=None) == []
     assert check_leakage(items, load_examples()) == []

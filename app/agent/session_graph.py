@@ -15,7 +15,12 @@
 - remember：把本轮问题、改写、SQL、结果预览或回答追加到会话历史
 
 checkpointer 只挂在这一层，按 thread_id 保存会话历史，也是 interrupt 暂停与恢复的前提；
-单轮图编译时关闭了 checkpointer，中间状态不进检查点。当前用进程内的 InMemorySaver，服务重启后会话丢失
+单轮图编译时关闭了 checkpointer，中间状态不进检查点。
+
+两个版本的会话图：
+- session_graph：模块级、进程内的 InMemorySaver，供本地调试脚本和多轮评测使用，不会写进你的历史会话
+- HTTP 服务启动时（app/api/lifespan.py）用 SQLite 检查点调用 use_checkpointer，之后 get_session_graph()
+  返回持久化的版本：服务重启后会话还在，停在反问处的会话也能接着回答
 """
 
 import asyncio
@@ -74,8 +79,23 @@ def build_session_graph(checkpointer: BaseCheckpointSaver):
     return builder.compile(checkpointer=checkpointer)
 
 
-# 应用级会话图：进程内保存所有会话，HTTP 接口按请求里的 thread_id 取用
+# 进程内版本：调试脚本和评测用；HTTP 服务启动后由 use_checkpointer 换成持久化版本
 session_graph = build_session_graph(InMemorySaver())
+_persistent_graph = None
+
+
+def use_checkpointer(checkpointer: BaseCheckpointSaver | None):
+    """服务启动时传入持久化的 checkpointer（关闭时传 None 恢复成进程内版本）"""
+    global _persistent_graph
+    _persistent_graph = (
+        build_session_graph(checkpointer) if checkpointer is not None else None
+    )
+
+
+def get_session_graph():
+    """当前生效的会话图：配置了持久化就用持久化版本，否则用进程内版本"""
+    return _persistent_graph or session_graph
+
 
 if __name__ == "__main__":
 

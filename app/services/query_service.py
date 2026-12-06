@@ -3,19 +3,28 @@
 
 负责把 API 层传入的自然语言问题转换成一次 LangGraph 工作流执行：
 创建本轮输入（或回答反问的恢复指令）、组装 Runtime Context、按 thread_id 驱动多轮会话图，
-消费 session_graph.astream 的流式输出，并统一包装成 SSE 文本返回给路由层。
+消费会话图 astream 的流式输出，并统一包装成 SSE 文本返回给路由层。
+
+- 同一个 thread_id 的请求按顺序执行（进程内的 asyncio.Lock），避免两次请求交错让历史错乱
+- 注入了展示记录仓储（HTTP 服务）时，请求正常结束后把推给前端的事件序列存下来，供刷新页面、
+  切换历史会话时恢复界面；中途断开的请求不保存，与检查点保持一致
 """
 
+import asyncio
 import json
 import uuid
+from collections import defaultdict
 
 from langchain_huggingface import HuggingFaceEndpointEmbeddings
 from langgraph.types import Command
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.context import DataAgentContext
-from app.agent.session_graph import session_graph
+from app.agent.session_graph import get_session_graph
 from app.agent.state import SessionState
+from app.conf.app_config import app_config
+from app.core.log import logger
+from app.core.session_record import compact_events, exchange_title
 from app.repositories.es.value_es_repository import ValueESRepository
 from app.repositories.mysql.dw.dw_mysql_repository import DWMySQLRepository
 from app.repositories.mysql.meta.meta_mysql_repository import MetaMySQLRepository
@@ -25,6 +34,10 @@ from app.repositories.qdrant.sql_example_qdrant_repository import (
     SqlExampleQdrantRepository,
 )
 from app.repositories.qdrant.term_qdrant_repository import TermQdrantRepository
+from app.repositories.sqlite.session_sqlite_repository import SessionSQLiteRepository
+
+# 每个会话一把锁：本地单进程足够，同一会话的第二个请求会等前一个结束
+_thread_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 class QueryService:
@@ -40,6 +53,7 @@ class QueryService:
         value_es_repository: ValueESRepository,
         term_qdrant_repository: TermQdrantRepository,
         sql_example_qdrant_repository: SqlExampleQdrantRepository,
+        session_repository: SessionSQLiteRepository | None = None,
     ):
         # MySQL 仓储分别负责元数据补全和真实数仓环境信息读取
         self.meta_mysql_repository = meta_mysql_repository
@@ -52,6 +66,8 @@ class QueryService:
         self.value_es_repository = value_es_repository
         self.term_qdrant_repository = term_qdrant_repository
         self.sql_example_qdrant_repository = sql_example_qdrant_repository
+        # 展示记录仓储只在 HTTP 服务里注入；调试脚本和评测不写历史会话
+        self.session_repository = session_repository
 
     @classmethod
     def from_sessions(cls, meta_session: AsyncSession, dw_session: AsyncSession):
@@ -105,7 +121,19 @@ class QueryService:
         """
         thread_id = thread_id or uuid.uuid4().hex
         yield _sse({"type": "session", "thread_id": thread_id})
+        async with _thread_locks[thread_id]:
+            events: list[dict] = []
+            async for event in self._run(query, today, thread_id, resume):
+                events.append(event)
+                yield _sse(event)
+            # 走到这里说明请求正常结束（客户端中途断开时，上面的 yield 会抛出 GeneratorExit）
+            await self._record(thread_id, query, resume is not None, events)
 
+    async def _run(
+        self, query: str, today: str | None, thread_id: str, resume: str | None
+    ):
+        """驱动会话图执行一轮，逐个产出要推给前端的事件（dict）"""
+        graph = get_session_graph()
         # Context 保存本次图执行需要复用的外部依赖，节点通过 runtime.context 读取
         context = self.build_context()
         # 会话图的 checkpointer 按 thread_id 读取和保存历史
@@ -114,12 +142,10 @@ class QueryService:
             if resume is not None:
                 # 没有待回答的反问时直接恢复，图会以空输入运行，必须先检查
                 if not await pending_clarification(config):
-                    yield _sse(
-                        {
-                            "type": "error",
-                            "message": "当前会话没有待回答的反问，请直接提问",
-                        }
-                    )
+                    yield {
+                        "type": "error",
+                        "message": "当前会话没有待回答的反问，请直接提问",
+                    }
                     return
                 graph_input = Command(resume=resume)
             else:
@@ -130,27 +156,43 @@ class QueryService:
                 )
                 if today:
                     graph_input["today"] = today
-
             # custom 是节点写出的进度、改写、回答和结果消息；updates 用来发现 interrupt
-            async for mode, chunk in session_graph.astream(
+            async for mode, chunk in graph.astream(
                 input=graph_input,
                 config=config,
                 context=context,
                 stream_mode=["custom", "updates"],
             ):
                 if mode == "custom":
-                    yield _sse(chunk)
+                    yield chunk
                 elif "__interrupt__" in chunk:
                     question = chunk["__interrupt__"][0].value
-                    yield _sse({"type": "clarify", **question})
+                    yield {"type": "clarify", **question}
         except Exception as e:
-            # 流式接口已经开始返回后不能再改 HTTP 状态码，因此把异常也包装成一条 SSE 消息
-            yield _sse({"type": "error", "message": str(e)})
+            # 流式接口已经开始返回后不能再改 HTTP 状态码，因此把异常也包装成一条事件
+            yield {"type": "error", "message": str(e)}
+
+    async def _record(
+        self, thread_id: str, query: str, is_resume: bool, events: list[dict]
+    ):
+        """保存这次请求的展示记录；保存失败只记日志，不影响已经返回给前端的结果"""
+        if self.session_repository is None:
+            return
+        try:
+            await self.session_repository.add_exchange(
+                thread_id,
+                exchange_title(query),
+                query,
+                is_resume,
+                compact_events(events, app_config.conversation.saved_result_rows),
+            )
+        except Exception as e:
+            logger.warning(f"保存会话记录失败：{e}")
 
 
 async def pending_clarification(config: dict) -> dict | None:
     """会话当前是否停在反问处；是则返回反问的内容（question、options）"""
-    snapshot = await session_graph.aget_state(config)
+    snapshot = await get_session_graph().aget_state(config)
     for task in snapshot.tasks:
         for item in task.interrupts:
             return item.value

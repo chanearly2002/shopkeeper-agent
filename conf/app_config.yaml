@@ -93,8 +93,14 @@ conversation:
   answer_max_rows: 200
   # 信息不足以确定口径时是否反问用户（interrupt），每轮最多反问一次
   enable_clarify: true
-  # 首轮是否也经过改写节点（多一次 LLM 调用）；开启后首轮问题也能触发反问澄清
+  # 首轮是否也经过改写节点（多一次 LLM 调用）；开启后首轮问题都能触发反问澄清。
+  # 关闭时，只有带模糊时间（“最近”“这段时间”）又没有明确时间的首轮才走改写节点
   contextualize_first_turn: false
+  # 会话持久化：LangGraph 检查点和前端展示记录都存在这个 SQLite 文件里（相对路径按项目根目录解析），
+  # 删除这个文件即可清空全部历史会话
+  sqlite_path: data/agent.sqlite
+  # 历史会话里每次查询保存的结果行数上限（恢复页面时展示），超出部分只能重新提问查看
+  saved_result_rows: 200
 
 api:
   # 允许跨域访问后端的前端地址；同域部署或走 Vite 代理时不需要

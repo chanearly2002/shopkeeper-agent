@@ -159,3 +159,37 @@ def test_dates_match_date_keys():
     assert not results_equal(
         [{"d": "2025-12-24", "v": 1.0}, {"d": "2025-12-26", "v": 2.0}], gold
     )
+
+
+def test_year_month_labels_in_both_directions():
+    gold = [{"月份": 202501, "销售额": 10.5}, {"月份": 202502, "销售额": 20.0}]
+    # 不同写法的年月标签互认
+    assert results_equal(
+        [{"m": "2025-01", "v": 10.5}, {"m": "2025-02", "v": 20.0}], gold
+    )
+    assert results_equal(
+        [{"m": "2025年1月", "v": 10.5}, {"m": "2025年2月", "v": 20.0}], gold
+    )
+    # 标准答案是年月、模型输出月份数字（只涉及一个年份）
+    assert results_equal([{"m": 1, "v": 10.5}, {"m": 2, "v": 20.0}], gold)
+    # 年份不同不算相等
+    assert not results_equal(
+        [{"m": "2024-01", "v": 10.5}, {"m": "2024-02", "v": 20.0}], gold
+    )
+
+
+def test_year_month_across_years_keeps_the_year():
+    gold = [{"月份": 202412, "v": 1.0}, {"月份": 202501, "v": 2.0}]
+    assert results_equal([{"m": "2024-12", "v": 1.0}, {"m": "2025-01", "v": 2.0}], gold)
+    # 跨年时月份数字说不清是哪年，不认
+    assert not results_equal([{"m": 12, "v": 1.0}, {"m": 1, "v": 2.0}], gold)
+
+
+def test_four_decimal_gold_accepts_precise_prediction():
+    # MySQL 的 19 / 53 只保留 4 位小数；模型用浮点运算得到更精确的值
+    gold = [{"比例": Decimal("0.3585")}]
+    assert results_equal([{"比例": 0.3584905660377358}], gold)
+    assert not results_equal([{"比例": 0.3586}], gold)
+    # 只对正好 4 位小数的标准值放宽：12.50 这类金额不能把 12.53 判对
+    assert not results_equal([{"金额": 12.53}], [{"金额": Decimal("12.50")}])
+    assert not results_equal([{"v": 26.80443}], [{"v": Decimal("26.8043")}])

@@ -20,6 +20,8 @@ export type ResultEvent = {
   /** 结果是否因超过行数上限被截断 */
   truncated?: boolean;
   max_rows?: number;
+  /** 历史会话里只保存了前 N 行（后端 conversation.saved_result_rows），恢复时提示 */
+  saved_truncated?: boolean;
 };
 
 export type ErrorEvent = {
@@ -78,6 +80,8 @@ export type ResultMeta = {
   sql?: string;
   truncated?: boolean;
   maxRows?: number;
+  /** 从历史会话恢复、且只保存了部分行 */
+  savedTruncated?: boolean;
 };
 
 export type Rewrite = {
@@ -99,4 +103,31 @@ export type ChatMessage = {
   result?: unknown;
   resultMeta?: ResultMeta;
   error?: string;
+};
+
+/** 历史会话列表的一项（GET /api/sessions） */
+export type SessionSummary = {
+  thread_id: string;
+  /** 会话第一个问题 */
+  title: string;
+  created_at: string;
+  updated_at: string;
+  /** 请求次数（一问一答算一次，回答反问也算一次） */
+  exchange_count: number;
+};
+
+/** 一次请求的保存记录：用户消息 + 当时推给前端的事件序列 */
+export type SessionExchange = {
+  seq: number;
+  user_text: string;
+  is_resume: boolean;
+  events: AgentEvent[];
+  created_at: string;
+};
+
+/** 恢复一个会话需要的全部内容（GET /api/sessions/{thread_id}） */
+export type SessionDetail = SessionSummary & {
+  exchanges: SessionExchange[];
+  /** 会话停在反问处时，待回答的反问；没有时为 null */
+  pending_clarify: { question: string; options: string[] } | null;
 };

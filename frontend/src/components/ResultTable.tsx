@@ -55,6 +55,14 @@ export function ResultTable({ data, meta }: { data: unknown; meta?: ResultMeta }
               已截断，仅显示前 {meta.maxRows ?? rows.length} 行
             </span>
           )}
+          {meta?.savedTruncated && (
+            <span
+              className="border border-ink/15 bg-ink/5 px-1.5 py-0.5 text-ink/65"
+              title="历史会话只保存了部分结果行，重新提问可以查看完整结果"
+            >
+              历史记录仅保存前 {rows.length} 行
+            </span>
+          )}
         </div>
       </div>
       {meta?.sql && (
