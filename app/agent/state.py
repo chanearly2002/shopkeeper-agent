@@ -87,6 +87,8 @@ class DataAgentState(TypedDict):
     table_infos: list[TableInfoState]  # 合并和补齐后的表结构上下文
     metric_infos: list[MetricInfoState]  # 合并后的指标上下文
     date_info: DateInfoState  # 当前日期 星期和季度信息
+    # 问题里的相对时间（今年、上个月、最近 7 天）按今天换算出的日期范围提示；没有相对时间时为空串
+    time_ranges: NotRequired[str]
     db_info: DBInfoState  # 数据库方言和版本信息
 
     sql: str  # 生成或校正后的SQL

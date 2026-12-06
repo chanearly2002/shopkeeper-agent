@@ -1,0 +1,216 @@
+{
+  "meta": {
+    "run_id": "20261206-131149",
+    "predictor": "agent",
+    "dataset": "evals/datasets/traps.yaml",
+    "examples": true,
+    "semantic_check": true,
+    "llm_model": "glm-4.5-air",
+    "llm_thinking": false,
+    "diagnose": false,
+    "llm_cache": {
+      "hits": 636,
+      "misses": 7
+    },
+    "note": "LLM_MODEL=glm-4.5-air LLM_THINKING=false，--paraphrases；相对时间换算的“改动前”：用改动前的代码（提交 3927c70）在同一份 LLM 缓存上回放，与 nothink_traps_rt 严格配对（提示词没变的调用都命中缓存）"
+  },
+  "total": 100,
+  "passed": 37,
+  "accuracy": 0.37,
+  "must_pass_failed": [
+    "activity_01",
+    "distinct_01",
+    "fanout_01",
+    "funnel_01",
+    "order_vs_pay_01",
+    "relative_time_01",
+    "snowflake_01"
+  ],
+  "by_category": {
+    "activity": {
+      "total": 10,
+      "passed": 2,
+      "accuracy": 0.2
+    },
+    "date_role": {
+      "total": 10,
+      "passed": 7,
+      "accuracy": 0.7
+    },
+    "distinct": {
+      "total": 10,
+      "passed": 6,
+      "accuracy": 0.6
+    },
+    "fanout": {
+      "total": 10,
+      "passed": 5,
+      "accuracy": 0.5
+    },
+    "funnel": {
+      "total": 10,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "order_vs_pay": {
+      "total": 10,
+      "passed": 6,
+      "accuracy": 0.6
+    },
+    "refund": {
+      "total": 10,
+      "passed": 4,
+      "accuracy": 0.4
+    },
+    "region_role": {
+      "total": 10,
+      "passed": 6,
+      "accuracy": 0.6
+    },
+    "relative_time": {
+      "total": 10,
+      "passed": 1,
+      "accuracy": 0.1
+    },
+    "snowflake": {
+      "total": 10,
+      "passed": 0,
+      "accuracy": 0.0
+    }
+  },
+  "by_difficulty": {
+    "easy": {
+      "total": 18,
+      "passed": 9,
+      "accuracy": 0.5
+    },
+    "hard": {
+      "total": 28,
+      "passed": 4,
+      "accuracy": 0.1429
+    },
+    "medium": {
+      "total": 54,
+      "passed": 24,
+      "accuracy": 0.4444
+    }
+  },
+  "failure_stages": {
+    "结果不符": 45,
+    "过滤误删": 16,
+    "SQL不可执行": 2
+  },
+  "avg_llm_calls": 6.43,
+  "avg_tokens": 13695.9,
+  "avg_seconds": 24.05,
+  "lint_flagged": 4,
+  "error_types": {
+    "未匹配（见结构差异）": 58,
+    "下单口径（不限已支付、按下单日期）": 2,
+    "SQL不可执行": 2,
+    "本题陷阱（snowflake）": 1
+  },
+  "diagnosed_stages": {},
+  "per_case": {
+    "order_vs_pay_01#question": true,
+    "order_vs_pay_01#paraphrase_1": false,
+    "order_vs_pay_02#question": true,
+    "order_vs_pay_02#paraphrase_1": false,
+    "order_vs_pay_03#question": true,
+    "order_vs_pay_03#paraphrase_1": false,
+    "order_vs_pay_04#question": true,
+    "order_vs_pay_04#paraphrase_1": false,
+    "order_vs_pay_05#question": true,
+    "order_vs_pay_05#paraphrase_1": true,
+    "fanout_01#question": true,
+    "fanout_01#paraphrase_1": false,
+    "fanout_02#question": false,
+    "fanout_02#paraphrase_1": false,
+    "fanout_03#question": false,
+    "fanout_03#paraphrase_1": false,
+    "fanout_04#question": true,
+    "fanout_04#paraphrase_1": true,
+    "fanout_05#question": true,
+    "fanout_05#paraphrase_1": true,
+    "refund_01#question": true,
+    "refund_01#paraphrase_1": true,
+    "refund_02#question": true,
+    "refund_02#paraphrase_1": false,
+    "refund_03#question": false,
+    "refund_03#paraphrase_1": false,
+    "refund_04#question": true,
+    "refund_04#paraphrase_1": false,
+    "refund_05#question": false,
+    "refund_05#paraphrase_1": false,
+    "date_role_01#question": true,
+    "date_role_01#paraphrase_1": false,
+    "date_role_02#question": true,
+    "date_role_02#paraphrase_1": false,
+    "date_role_03#question": true,
+    "date_role_03#paraphrase_1": false,
+    "date_role_04#question": true,
+    "date_role_04#paraphrase_1": true,
+    "date_role_05#question": true,
+    "date_role_05#paraphrase_1": true,
+    "region_role_01#question": true,
+    "region_role_01#paraphrase_1": true,
+    "region_role_02#question": true,
+    "region_role_02#paraphrase_1": false,
+    "region_role_03#question": true,
+    "region_role_03#paraphrase_1": false,
+    "region_role_04#question": true,
+    "region_role_04#paraphrase_1": false,
+    "region_role_05#question": true,
+    "region_role_05#paraphrase_1": false,
+    "snowflake_01#question": false,
+    "snowflake_01#paraphrase_1": false,
+    "snowflake_02#question": false,
+    "snowflake_02#paraphrase_1": false,
+    "snowflake_03#question": false,
+    "snowflake_03#paraphrase_1": false,
+    "snowflake_04#question": false,
+    "snowflake_04#paraphrase_1": false,
+    "snowflake_05#question": false,
+    "snowflake_05#paraphrase_1": false,
+    "distinct_01#question": true,
+    "distinct_01#paraphrase_1": false,
+    "distinct_02#question": true,
+    "distinct_02#paraphrase_1": true,
+    "distinct_03#question": false,
+    "distinct_03#paraphrase_1": true,
+    "distinct_04#question": true,
+    "distinct_04#paraphrase_1": false,
+    "distinct_05#question": true,
+    "distinct_05#paraphrase_1": false,
+    "activity_01#question": true,
+    "activity_01#paraphrase_1": false,
+    "activity_02#question": false,
+    "activity_02#paraphrase_1": false,
+    "activity_03#question": false,
+    "activity_03#paraphrase_1": false,
+    "activity_04#question": true,
+    "activity_04#paraphrase_1": false,
+    "activity_05#question": false,
+    "activity_05#paraphrase_1": false,
+    "relative_time_01#question": false,
+    "relative_time_01#paraphrase_1": false,
+    "relative_time_02#question": false,
+    "relative_time_02#paraphrase_1": false,
+    "relative_time_03#question": false,
+    "relative_time_03#paraphrase_1": false,
+    "relative_time_04#question": true,
+    "relative_time_04#paraphrase_1": false,
+    "relative_time_05#question": false,
+    "relative_time_05#paraphrase_1": false,
+    "funnel_01#question": false,
+    "funnel_01#paraphrase_1": false,
+    "funnel_02#question": false,
+    "funnel_02#paraphrase_1": false,
+    "funnel_03#question": false,
+    "funnel_03#paraphrase_1": false,
+    "funnel_04#question": false,
+    "funnel_04#paraphrase_1": false,
+    "funnel_05#question": false,
+    "funnel_05#paraphrase_1": false
+  }
+}

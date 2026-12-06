@@ -1,0 +1,131 @@
+{
+  "meta": {
+    "run_id": "20261206-131946",
+    "predictor": "agent",
+    "dataset": "evals/datasets/analytics.yaml",
+    "examples": true,
+    "semantic_check": true,
+    "llm_model": "glm-4.5-air",
+    "llm_thinking": false,
+    "diagnose": false,
+    "llm_cache": {
+      "hits": 148,
+      "misses": 6
+    },
+    "note": "LLM_MODEL=glm-4.5-air LLM_THINKING=false，--paraphrases；相对时间换算的“改动前”：用改动前的代码（提交 3927c70）在同一份 LLM 缓存上回放，与 nothink_analytics_rt 严格配对（提示词没变的调用都命中缓存）"
+  },
+  "total": 22,
+  "passed": 1,
+  "accuracy": 0.0455,
+  "must_pass_failed": [],
+  "by_category": {
+    "cohort": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "consecutive": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "first_purchase": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "interval": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "median": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "moving_window": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "pareto": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "period_compare": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "running_total": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "share": {
+      "total": 2,
+      "passed": 1,
+      "accuracy": 0.5
+    },
+    "topn_group": {
+      "total": 2,
+      "passed": 0,
+      "accuracy": 0.0
+    }
+  },
+  "by_difficulty": {
+    "hard": {
+      "total": 18,
+      "passed": 0,
+      "accuracy": 0.0
+    },
+    "medium": {
+      "total": 4,
+      "passed": 1,
+      "accuracy": 0.25
+    }
+  },
+  "failure_stages": {
+    "结果不符": 13,
+    "SQL不可执行": 4,
+    "过滤误删": 3,
+    "召回遗漏": 1
+  },
+  "avg_llm_calls": 7.0,
+  "avg_tokens": 15062.6,
+  "avg_seconds": 26.06,
+  "lint_flagged": 1,
+  "error_types": {
+    "未匹配（见结构差异）": 15,
+    "SQL不可执行": 4,
+    "先筛选再开窗，取数范围不够": 1,
+    "本题陷阱（consecutive）": 1
+  },
+  "diagnosed_stages": {},
+  "per_case": {
+    "pareto_01#question": false,
+    "pareto_01#paraphrase_1": false,
+    "topn_group_01#question": false,
+    "topn_group_01#paraphrase_1": false,
+    "mom_01#question": false,
+    "mom_01#paraphrase_1": false,
+    "moving_avg_01#question": false,
+    "moving_avg_01#paraphrase_1": false,
+    "running_total_01#question": false,
+    "running_total_01#paraphrase_1": false,
+    "share_01#question": true,
+    "share_01#paraphrase_1": false,
+    "first_purchase_01#question": false,
+    "first_purchase_01#paraphrase_1": false,
+    "cohort_01#question": false,
+    "cohort_01#paraphrase_1": false,
+    "consecutive_01#question": false,
+    "consecutive_01#paraphrase_1": false,
+    "median_01#question": false,
+    "median_01#paraphrase_1": false,
+    "interval_01#question": false,
+    "interval_01#paraphrase_1": false
+  }
+}
