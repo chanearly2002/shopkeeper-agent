@@ -12,8 +12,15 @@
 5. 时间标签换算：年月标签的各种写法（'2025-01'、202501、'2025年1月'）互相认可；只涉及一个年份时，
    年月标签与月份数字 1~12 双向认可（标准答案按 dim_date.month 输出、模型输出带年份的月份，或者反过来）；
    日期 '2025-12-25' 与日期键 20251225 互相认可。两边都是年月标签时按（年, 月）比较，年份不同不算相等
-6. 标准值正好有 4 位小数（MySQL 除法和整数 AVG 的默认精度，如 19 / 53 = 0.3585）时，
-   预测值落在它的四舍五入区间内（相差不超过 0.00005）也算相等，模型用浮点运算得到 0.358490… 不会被误判
+6. 标准值是 MySQL 按固定小数位算出的定点数（除法、AVG 的结果至少 4 位小数，如 19 / 53 = 0.3585、
+   环比 -0.056522）时，预测值落在它的舍入区间内也算相等：标准列最多有 d 位小数（d ≥ 4，按整列算，
+   末尾的 0 被去掉的值不影响），相差不超过 0.5×10^-d（比率 ×100 时区间同样 ×100）。
+   模型用浮点运算或更高精度得到 0.358490…、-5.652209（百分数）不会被误判。
+   金额等 2 位小数的列 d < 4，不享受这个容差
+
+第 3 条的“接受四舍五入”会放过影响小于舍入精度的口径错误（漏了已支付过滤的平均件数 2.1573，
+ROUND 到两位是 2.16，与标准值 2.1588 的舍入相同）。所以 results_equal 可以用 allow_rounding=False
+关掉这条规则：只靠它才相等的作答，由 evals/rounding.py 去掉模型 SQL 里的舍入函数重新执行再判
 
 本模块是纯函数，不依赖数据库和项目配置，方便单元测试
 """
@@ -24,6 +31,8 @@ from decimal import Decimal
 from typing import Any
 
 REL_TOL = 1e-9
+# 标准列至少有这么多位小数，才认为它是 MySQL 定点除法 / AVG 的舍入结果（规则 6）
+MIN_FIXED_DECIMALS = 4
 # 标准列可用的形式，以及每种形式能和预测列的哪些形式比较：
 # 带年份的年月只和带年份的年月比，月份数字只和月份数字比，避免把 2024 年的 1 月当成 2025 年的 1 月
 GOLD_VIEWS = {"raw", "ym", "month"}
@@ -126,8 +135,24 @@ def _decimals(x: float) -> int:
     return len(text.split(".")[1]) if "." in text else 0
 
 
-def values_equal(pred: Any, gold: Any, scale: int = 1) -> bool:
-    """判断单个预测值与标准值是否相等，scale 表示预测列相对标准列的倍数"""
+def column_decimals(values: list) -> int:
+    """一列标准值的小数位数（取最多的那个，末尾是 0 的值会少算几位）"""
+    return max((_decimals(v) for v in values if isinstance(v, float)), default=0)
+
+
+def values_equal(
+    pred: Any,
+    gold: Any,
+    scale: int = 1,
+    allow_rounding: bool = True,
+    gold_decimals: int | None = None,
+) -> bool:
+    """
+    判断单个预测值与标准值是否相等，scale 表示预测列相对标准列的倍数
+
+    allow_rounding 为 False 时不接受“预测值是标准值四舍五入的结果”；
+    gold_decimals 是整列标准值的小数位数（column_decimals），不传时按这一个标准值算
+    """
     if pred is None or gold is None:
         return pred is None and gold is None
     if isinstance(pred, float) and isinstance(gold, float):
@@ -138,12 +163,18 @@ def values_equal(pred: Any, gold: Any, scale: int = 1) -> bool:
             return True
         # 预测值做了四舍五入：把标准值按同样的小数位数取整后比较
         digits = _decimals(pred)
-        if (1 <= digits <= 4 or (digits == 0 and abs(expected) >= 1000)) and round(
-            expected, digits
-        ) == round(pred, digits):
+        if (
+            allow_rounding
+            and (1 <= digits <= 4 or (digits == 0 and abs(expected) >= 1000))
+            and round(expected, digits) == round(pred, digits)
+        ):
             return True
-        # 标准值本身是 MySQL 按 4 位小数舍入的结果，预测值是更精确的值
-        if _decimals(expected) == 4 and abs(pred - expected) <= 0.5e-4 + 1e-12:
+        # 标准值本身是 MySQL 定点数（舍入到 d 位小数），预测值是更精确的值
+        d = _decimals(gold) if gold_decimals is None else gold_decimals
+        if (
+            d >= MIN_FIXED_DECIMALS
+            and abs(pred - expected) <= 0.5 * 10**-d * scale + 1e-12
+        ):
             return True
         return False
     return pred == gold
@@ -189,14 +220,23 @@ def _multiset_match(preds: list, golds: list, equal) -> bool:
 
 
 def _column_matches(
-    pred_col: list, gold_col: list, scale: int, order_matters: bool
+    pred_col: list,
+    gold_col: list,
+    scale: int,
+    order_matters: bool,
+    allow_rounding: bool = True,
 ) -> bool:
     """一列预测值能否与一列标准值对应（只比较列内容，不考虑与其他列的行对齐）"""
     if len(pred_col) != len(gold_col):
         return False
+    decimals = column_decimals(gold_col)
+
+    def equal(p: Any, g: Any) -> bool:
+        return values_equal(p, g, scale, allow_rounding, decimals)
+
     if order_matters:
-        return all(values_equal(p, g, scale) for p, g in zip(pred_col, gold_col))
-    return _multiset_match(pred_col, gold_col, lambda p, g: values_equal(p, g, scale))
+        return all(equal(p, g) for p, g in zip(pred_col, gold_col))
+    return _multiset_match(pred_col, gold_col, equal)
 
 
 def _rows_match(
@@ -204,11 +244,18 @@ def _rows_match(
     gold_rows: list[tuple],
     scales: tuple[int, ...],
     order_matters: bool,
+    allow_rounding: bool = True,
 ) -> bool:
     """按已确定的列对应关系逐行比较"""
+    decimals = [
+        column_decimals([row[i] for row in gold_rows]) for i in range(len(scales))
+    ]
 
     def row_equal(pr: tuple, gr: tuple) -> bool:
-        return all(values_equal(p, g, s) for p, g, s in zip(pr, gr, scales))
+        return all(
+            values_equal(p, g, s, allow_rounding, d)
+            for p, g, s, d in zip(pr, gr, scales, decimals)
+        )
 
     if order_matters:
         return all(row_equal(pr, gr) for pr, gr in zip(pred_rows, gold_rows))
@@ -231,9 +278,16 @@ def _scales_for(gold_col: list) -> tuple[int, ...]:
 
 
 def results_equal(
-    pred: list[dict], gold: list[dict], order_matters: bool = False
+    pred: list[dict],
+    gold: list[dict],
+    order_matters: bool = False,
+    allow_rounding: bool = True,
 ) -> bool:
-    """判断预测结果与标准结果是否等价，两者都是“列名 -> 值”的字典列表"""
+    """
+    判断预测结果与标准结果是否等价，两者都是“列名 -> 值”的字典列表
+
+    allow_rounding 为 False 时不接受预测值是标准值四舍五入的结果（见模块说明）
+    """
     if len(pred) != len(gold):
         return False
     if not gold:
@@ -268,7 +322,9 @@ def results_equal(
             for key in pred_data
             if key[1] in COMPARABLE[gview]
             for s in _scales_for(gold_data[(gc, gview)])
-            if _column_matches(pred_data[key], gold_data[(gc, gview)], s, order_matters)
+            if _column_matches(
+                pred_data[key], gold_data[(gc, gview)], s, order_matters, allow_rounding
+            )
         ]
         if not options:
             return False
@@ -289,7 +345,11 @@ def results_equal(
                 for r in range(len(gold))
             ]
             return _rows_match(
-                pred_rows, gold_rows, tuple(s for _, _, s in chosen), order_matters
+                pred_rows,
+                gold_rows,
+                tuple(s for _, _, s in chosen),
+                order_matters,
+                allow_rounding,
             )
         for key, gview, s in candidates[i]:
             column = key[0]

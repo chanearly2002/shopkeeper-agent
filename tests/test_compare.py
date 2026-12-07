@@ -193,3 +193,41 @@ def test_four_decimal_gold_accepts_precise_prediction():
     # 只对正好 4 位小数的标准值放宽：12.50 这类金额不能把 12.53 判对
     assert not results_equal([{"金额": 12.53}], [{"金额": Decimal("12.50")}])
     assert not results_equal([{"v": 26.80443}], [{"v": Decimal("26.8043")}])
+
+
+def test_allow_rounding_false_rejects_rounded_prediction():
+    # fanout_05：错误口径的平均件数 2.1573 ROUND 到两位是 2.16，与标准值 2.1588 的舍入相同
+    assert results_equal([{"x": 2.16}], [{"x": 2.1588}])
+    assert not results_equal([{"x": 2.16}], [{"x": 2.1588}], allow_rounding=False)
+    assert not values_equal(2.16, 2.1588, allow_rounding=False)
+    # 金额取整同样算舍入
+    assert not values_equal(1235.0, 1234.56, allow_rounding=False)
+
+
+def test_allow_rounding_false_keeps_other_rules():
+    # 关掉舍入规则不影响浮点容差、×100、4 位小数标准值的精度规则和时间标签换算
+    assert results_equal([{"x": 0.1 + 0.2}], [{"x": 0.3}], allow_rounding=False)
+    assert results_equal([{"r": 31.49}], [{"r": 0.3149}], allow_rounding=False)
+    assert results_equal([{"r": 19 / 53}], [{"r": 0.3585}], allow_rounding=False)
+    assert results_equal([{"m": "2025-01"}], [{"m": 202501}], allow_rounding=False)
+
+
+def test_fixed_decimal_gold_column_accepts_precise_prediction():
+    # mom_01：环比是 MySQL 定点除法，保留 6 位小数；模型输出更精确的百分数
+    gold = [{"环比": Decimal("-0.056522")}, {"环比": Decimal("0.552951")}]
+    pred = [{"环比(%)": -5.652209}, {"环比(%)": 55.295144}]
+    assert results_equal(pred, gold)
+    assert not results_equal([{"r": -5.6531}, {"r": 55.295144}], gold)
+    # 按整列算小数位数：0.123450 末尾的 0 被去掉，仍按 6 位小数的舍入区间判断
+    gold = [{"r": Decimal("0.123450")}, {"r": Decimal("0.234567")}]
+    assert results_equal([{"r": 0.1234504}, {"r": 0.2345671}], gold)
+    assert not results_equal([{"r": 0.12346}, {"r": 0.2345671}], gold)
+
+
+def test_fixed_decimal_rule_does_not_hide_semantic_errors():
+    # fanout_05 去掉 ROUND 后：错误口径 2.1573 与标准值 2.1588 相差 0.0015，远超舍入区间
+    assert not results_equal(
+        [{"x": 2.1573}], [{"x": Decimal("2.1588")}], allow_rounding=False
+    )
+    # 金额列只有 2 位小数，不享受定点数的容差
+    assert not results_equal([{"m": 1234.567}], [{"m": Decimal("1234.56")}])

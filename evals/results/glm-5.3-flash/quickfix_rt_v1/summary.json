@@ -12,7 +12,9 @@
       "hits": 428,
       "misses": 173
     },
-    "note": "--paraphrases --baseline evals/baselines/glm-5.3-flash.json；门禁判为退化；程序换算相对时间之后，第一版提示（举例写了 pay_date_id、order_date_id，glm-5.3-flash 因此有作答改按下单日期 / 退款完成时间筛选，提示改版后重跑为去掉 _v1 后缀的目录）；严格配对的改动前是 quickfix_rt_before"
+    "note": "--paraphrases --baseline evals/baselines/glm-5.3-flash.json；门禁判为退化；程序换算相对时间之后，第一版提示（举例写了 pay_date_id、order_date_id，glm-5.3-flash 因此有作答改按下单日期 / 退款完成时间筛选，提示改版后重跑为去掉 _v1 后缀的目录）；严格配对的改动前是 quickfix_rt_before",
+    "accuracy_before_rescore": 0.95,
+    "rescored_rounding": "2026-12-06 用 evals/rescore.py 重判：只靠舍入规则判对的作答，去掉输出列上的舍入函数重新执行再判（evals/rounding.py）"
   },
   "total": 100,
   "passed": 95,
@@ -96,6 +98,9 @@
   "avg_tokens": 19666.3,
   "avg_seconds": 62.48,
   "lint_flagged": 0,
+  "rounding_checks": {
+    "只靠舍入规则判对：去掉舍入后仍与标准答案相等": 9
+  },
   "error_types": {
     "未匹配（见结构差异）": 3,
     "日期角色：按下单日期筛选": 2

@@ -10,11 +10,15 @@
     "llm_cache": {
       "hits": 286,
       "misses": 1
-    }
+    },
+    "accuracy_before_rescore": 0.9091,
+    "rescored_rounding": "2026-12-06 用 evals/rescore.py 重判：只靠舍入规则判对的作答，去掉输出列上的舍入函数重新执行再判（evals/rounding.py）"
   },
   "total": 44,
   "passed": 40,
   "accuracy": 0.9091,
+  "answered_turns": 0,
+  "clarify_turns": 0,
   "followup_total": 24,
   "followup_passed": 21,
   "followup_accuracy": 0.875,
@@ -87,6 +91,14 @@
   "avg_tokens": 17995.3,
   "avg_seconds": 8.5,
   "lint_flagged": 0,
+  "rounding_checks": {
+    "只靠舍入规则判对：去掉舍入后仍与标准答案相等": 1
+  },
+  "error_types": {
+    "未匹配（见结构差异）": 3,
+    "流程异常": 1
+  },
+  "diagnosed_stages": {},
   "per_case": {
     "mt_ellipsis_01#1": true,
     "mt_ellipsis_01#2": true,

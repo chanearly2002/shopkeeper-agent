@@ -24,7 +24,7 @@ from app.clients.mysql_client_manager import (
 from app.conf.app_config import app_config
 from app.core.conversation import INTENT_NEW, rows_for_answer, summarize_result
 from app.services.query_service import QueryService
-from evals.compare import results_equal
+from evals.rounding import judge
 from evals.runner import UsageCallback, attribute, available_items, execute
 from evals.scoring import (
     MODE_TEACHER,
@@ -235,8 +235,13 @@ async def evaluate_dialog(
             try:
                 pred_rows = await execute(result.sql, today)
                 executable = True
-                result.passed = results_equal(
-                    pred_rows, gold_rows, bool(turn.get("order_matters"))
+                result.passed, result.rounding_check = await judge(
+                    result.sql,
+                    pred_rows,
+                    gold_rows,
+                    bool(turn.get("order_matters")),
+                    today,
+                    execute,
                 )
             except Exception as e:
                 result.error = (

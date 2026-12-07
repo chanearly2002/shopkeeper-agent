@@ -16,6 +16,7 @@
     uv run python -m evals.runner --diagnose               # 答错的题再做干预实验，推断错在召回、过滤还是生成
 
 打分方式参照 Databricks Genie 的 benchmark：执行模型 SQL 与标准 SQL，用 evals/compare.py 比较结果集
+只靠“接受四舍五入”才相等的作答，去掉模型 SQL 输出列上的舍入函数重新执行再判（evals/rounding.py）
 归因参照 Uber QueryGPT：捕获问数图每个节点的输出，判断答错时是召回漏了、过滤删了，还是 SQL 写错了；
 答错时还会做变异匹配（错成了哪种常见口径错误）和结构差异，--diagnose 时再做干预实验（evals/diagnose.py）
 多轮评测（evals/multiturn.py）额外统计意图准确率、追问轮准确率和整段对话成功率
@@ -45,10 +46,10 @@ from app.clients.qdrant_client_manager import qdrant_client_manager
 from app.conf.app_config import app_config
 from app.core.sql_safety import ensure_readonly
 from app.services.query_service import QueryService
-from evals.compare import results_equal
 from evals.dataset import DEFAULT_DATASET, MULTITURN_DATASET, ROOT, load_dataset
 from evals.diagnose import error_type, explain, intervene
 from evals.llm_cache import SQLiteLLMCache
+from evals.rounding import judge
 from evals.scoring import (
     STAGE_PASS,
     CaseResult,
@@ -306,8 +307,13 @@ async def evaluate_case(
         try:
             pred_rows = await execute(result.sql, today)
             executable = True
-            result.passed = results_equal(
-                pred_rows, gold_rows, bool(turn.get("order_matters"))
+            result.passed, result.rounding_check = await judge(
+                result.sql,
+                pred_rows,
+                gold_rows,
+                bool(turn.get("order_matters")),
+                today,
+                execute,
             )
         except Exception as e:
             result.error = result.error or f"执行失败：{getattr(e, 'orig', None) or e}"

@@ -61,6 +61,8 @@ class CaseResult:
     diff_facts: list[str] = field(default_factory=list)
     diagnosis: dict | None = None
     diagnosed_stage: str | None = None
+    # 只靠“接受四舍五入”才判对时的复核结论（evals/rounding.py），不需要复核时为 None
+    rounding_check: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -120,9 +122,12 @@ def failure_kind(r: CaseResult) -> str:
 
 
 def _diagnosis_summary(results: list[CaseResult]) -> dict:
-    """汇总失败的错误类型和干预实验推断的环节"""
+    """汇总失败的错误类型、干预实验推断的环节和舍入复核结论"""
     failures = [r for r in results if not r.passed]
     return {
+        "rounding_checks": dict(
+            Counter(r.rounding_check for r in results if r.rounding_check).most_common()
+        ),
         "error_types": dict(Counter(failure_kind(r) for r in failures).most_common()),
         "diagnosed_stages": dict(
             Counter(
@@ -268,18 +273,30 @@ def compare_with_baseline(
 
 def _failure_note(r: CaseResult) -> str:
     """失败明细的说明：报错 > 结构差异 > 召回 / 过滤遗漏 > 语义检查提示"""
-    return (
+    note = (
         r.error
         or "; ".join(r.diff_facts)
         or "; ".join((r.recall_missing or []) + (r.filter_missing or []))
         or "; ".join(r.lint_issues)
         or ""
     )
+    return f"{r.rounding_check}；{note}" if r.rounding_check else note
 
 
 def render_diagnosis(summary: dict) -> list[str]:
-    """“按错误类型统计”和“干预实验”两节；没有失败时不输出"""
+    """“舍入复核”“按错误类型统计”和“干预实验”几节；没有相应内容时不输出"""
     lines: list[str] = []
+    if summary.get("rounding_checks"):
+        lines += [
+            "",
+            "## 舍入复核",
+            "",
+            "只靠“接受四舍五入”才判对的作答，去掉 SQL 输出列上的舍入函数重新执行再判（evals/rounding.py）。",
+            "",
+            "| 结论 | 次数 |",
+            "| --- | --- |",
+        ]
+        lines += [f"| {k} | {v} |" for k, v in summary["rounding_checks"].items()]
     if summary.get("error_types"):
         lines += ["", "## 按错误类型统计", "", "| 错误类型 | 次数 |", "| --- | --- |"]
         lines += [f"| {k} | {v} |" for k, v in summary["error_types"].items()]
