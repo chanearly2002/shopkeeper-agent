@@ -11,6 +11,7 @@
 - 基础设施（`docker/docker-compose.yaml`）：MySQL 8（`meta` 元数据库 + `dw` 教学数仓）、Qdrant、Elasticsearch 8.19 + IK 分词、Kibana、TEI Embedding（`bge-large-zh-v1.5`，1024 维）
 - 本仓库基于 `didilili/shopkeeper-agent` 二次开发，只有 `main` 分支；上游的教程章节分支不在这里
 - 有单元测试（`tests/`）、业务口径陷阱评测集、多轮追问评测集与评测 runner（`evals/`），还没有 CI；代码注释、日志、Prompt、前端文案全部是中文
+- README 架构图：`docs/images/*.svg`
 - 设计文档：`docs/design/dw-schema-v2.md`（数仓）、`eval-and-multiturn.md`（评测与多轮初版方案）、`borrowing-and-roadmap.md`（开源借鉴评估、多轮 checkpointer 方案与实施进度、后续路线）、`session-and-clarify.md`（会话持久化、前端历史会话、反问能力改进，**最新**）
 - 定位是本人本地使用（含 Windows + Docker）：不考虑多用户、账号和权限隔离；会话持久化在本地 SQLite 文件 `data/agent.sqlite`（已 gitignore，删掉即清空全部历史）
 
@@ -216,7 +217,7 @@ extract_keywords ─┬─ recall_column    ─┐
 ## 开发约定
 
 - **每次改动都要同步更新 `CLAUDE.md` 和 `README.md`**：新增或改名的命令、配置项、目录、接口、已知问题，都在同一个提交里写进文档
-- README「系统架构」一节有三张 Mermaid 图（整体架构、离线构建与评测、问数流程）：新增或删除图节点、服务、存储、评测入口时同步修改；节点名与代码保持一致，子图里的节点要在子图块内首次出现，否则 Mermaid 会把它画在子图外面
+- README「系统架构」一节有三张手绘 SVG 图（`docs/images/architecture.svg` 整体架构、`offline-eval.svg` 离线构建与评测、`query-flow.svg` 问数流程），细节放在每张图下面的表格里：新增或删除服务、存储、图节点、评测入口时同步修改 SVG 和表格。风格约定：每个方框只写名称 + 2～3 个关键词，正文字号不小于 12px（README 里按 880px 宽显示）；只有核心环节用靛蓝突出；橙色圆点 / 虚线表示调用大模型；保留白底矩形，深色模式下也能看。改完用 Playwright 截图检查文字有没有溢出方框
 - 每个 `.py` 文件以中文模块 docstring 开头说明职责，函数有一句话 docstring，行内注释解释“为什么”。新代码保持这个风格
 - 节点统一写法：`async def node(state: DataAgentState, runtime: Runtime[DataAgentContext])`；开头发 `running`，成功发 `success`，`except` 里 `logger.error` + 发 `error` 后 `raise`；返回只包含本节点更新的 key 的 dict
 - 日志统一 `from app.core.log import logger`（loguru，自动带 request_id），不要用 `print` 或标准库 `logging`
