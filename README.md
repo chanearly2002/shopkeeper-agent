@@ -131,9 +131,9 @@ shopkeeper-agent/
 ├── data/                 # 本地会话 SQLite 文件 agent.sqlite（运行时生成，不进仓库）
 ├── conf/                 # app_config.yaml（运行配置）、meta_config.yaml（元数据与术语）、sql_examples.yaml（已验证示例）
 ├── docker/               # Docker Compose、MySQL 初始化 SQL、ES IK 插件、数仓 SQL 快照
-├── docs/                 # 设计文档、README 架构图（images/*.svg）
+├── docs/                 # 设计文档、README 架构图（images/*.svg）、Agent 图解讲解页及其生成脚本
 ├── evals/                # 评测集、判分、评测 runner
-├── notebooks/            # 数仓探查、评测教程、评测代码精读、评测历程复盘 notebook
+├── notebooks/            # Agent 代码讲解、数仓探查、评测教程、评测代码精读、评测历程复盘 notebook
 ├── frontend/             # React 前端
 ├── prompts/              # 各节点的 Prompt 模板
 ├── tests/                # 单元测试
@@ -342,8 +342,9 @@ uv run python -m evals.rescore evals/results/*/*      # 改了判分规则后，
 cd frontend && pnpm lint    # 前端类型检查
 ```
 
-`notebooks/` 下有四本 notebook，依赖不在默认安装里，先运行 `uv sync --group notebook`：
+`notebooks/` 下有五本 notebook，依赖不在默认安装里，先运行 `uv sync --group notebook`：
 
+- `agent_walkthrough.ipynb`：问数 Agent 代码讲解，从 agent = LLM + harness 的角度拆解 `app/agent/`：先动手跑单轮问数图，逐个节点看 LLM 做了什么、程序（harness）兜住了什么，自己写一个最小版本和完整图对比；再讲多轮会话图（改写、反问的暂停与恢复、记忆）；结合 Anthropic 官方文档（构建 Agent、上下文工程、工具设计、长任务 harness、评测）给出本项目的优化点和练习。直接跑真实图，需要 Docker 全部服务、知识库和 LLM key。配套图解页 [`docs/agent-walkthrough.html`](docs/agent-walkthrough.html)（章节一一对应，九张图，浏览器直接打开）
 - `dw_explore.ipynb`：探查数仓，包括表与字段、指标口径速算、对账与外键自检、常见分析写法
 - `eval_tutorial.ipynb`：评测教程，讲评测的思路、判分规则、归因和回归门禁，并解读 `evals/results/glm-5.3-flash/` 里的真实评测结果
 - `eval_code_walkthrough.ipynb`：评测代码精读，逐个文件讲 `evals/` 的设计和工程手法，带着问题重读真实结果（置信区间、配对比较、失败是否独立、分数是否依赖运行日期），并列出精读中发现的评测代码问题和练习；不需要 LLM key

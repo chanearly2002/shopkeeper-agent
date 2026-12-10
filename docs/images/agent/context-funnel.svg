@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 470" width="920" height="470" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',-apple-system,'Segoe UI',sans-serif" role="img" aria-label="先放宽，再收紧：交给生成 SQL 的上下文是这样筛出来的">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker><marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f59e0b"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#22c55e"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ef4444"/></marker><filter id="sh" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/></filter></defs>
+  <rect width="920" height="470" rx="16" fill="#ffffff"/>
+  <text x="36" y="44" font-size="19" fill="#0f172a" text-anchor="start" font-weight="700">先放宽，再收紧：交给生成 SQL 的上下文是这样筛出来的</text>
+  <text x="36" y="68" font-size="13" fill="#64748b" text-anchor="start">一次运行的实测：“2025 年各一级类目的支付金额，按从高到低排序”</text>
+  <text x="36" y="126" font-size="15" fill="#0f172a" text-anchor="start" font-weight="700">知识库里全部</text>
+  <rect x="300" y="108" width="420.0" height="34" rx="6" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="314" y="130" font-size="13" fill="#334155" text-anchor="start">11 张表 · 94 个字段 · 13 个指标</text>
+  <text x="36" y="208" font-size="15" fill="#0f172a" text-anchor="start" font-weight="700">三路召回</text>
+  <text x="36" y="228" font-size="12" fill="#64748b" text-anchor="start">LLM 扩展检索词，程序检索</text>
+  <rect x="300" y="190" width="160.9" height="34" rx="6" fill="#e2e8f0" stroke="#94a3b8"/>
+  <text x="472.8510638297872" y="212" font-size="13" fill="#0f172a" text-anchor="start">36 个字段 · 18 个取值 · 10 个指标</text>
+  <text x="36" y="290" font-size="15" fill="#0f172a" text-anchor="start" font-weight="700">合并补全</text>
+  <text x="36" y="310" font-size="12" fill="#64748b" text-anchor="start">程序补主外键、中间表、依赖字段</text>
+  <rect x="300" y="272" width="250.2" height="34" rx="6" fill="#c7d2fe" stroke="#818cf8"/>
+  <text x="562.2127659574468" y="294" font-size="13" fill="#3730a3" text-anchor="start">10 张表 · 56 个字段 · 表结构 1.7 万字符</text>
+  <text x="36" y="372" font-size="15" fill="#0f172a" text-anchor="start" font-weight="700">过滤</text>
+  <text x="36" y="392" font-size="12" fill="#64748b" text-anchor="start">LLM 选名字，程序裁剪结构</text>
+  <rect x="300" y="354" width="40.2" height="34" rx="6" fill="#fde68a" stroke="#f59e0b"/>
+  <text x="352.2127659574468" y="376" font-size="13" fill="#78350f" text-anchor="start">4 张表 · 9 个字段 · 1 个指标 · 3.4 千字符</text>
+  <circle cx="342.2127659574468" cy="354" r="5" fill="#f59e0b"/>
+  <path d="M296,215 C270,240 270,262 296,280" fill="none" stroke="#6366f1" stroke-width="1.6" marker-end="url(#arA)"/>
+  <text x="480.8510638297872" y="245" font-size="12" fill="#4338ca" text-anchor="start" font-weight="700">+20 个字段：宁多勿少</text>
+  <path d="M296,297 C270,322 270,344 296,362" fill="none" stroke="#f59e0b" stroke-width="1.6" marker-end="url(#arO)"/>
+  <text x="370.2127659574468" y="327" font-size="12" fill="#b45309" text-anchor="start" font-weight="700">−84%：只留真正用到的</text>
+  <rect x="36" y="418" width="848" height="36" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="52" y="441" font-size="13" fill="#92400e" text-anchor="start">生成 SQL 的提示词共约 4.9 千字符；过滤节点自己的提示词最长（要看全部候选），约 1.8 万字符</text>
+</svg>

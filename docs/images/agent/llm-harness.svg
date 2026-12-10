@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 590" width="960" height="590" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',-apple-system,'Segoe UI',sans-serif" role="img" aria-label="agent = LLM + harness">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker><marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f59e0b"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#22c55e"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ef4444"/></marker><filter id="sh" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/></filter></defs>
+  <rect width="960" height="590" rx="16" fill="#ffffff"/>
+  <text x="36" y="46" font-size="22" fill="#0f172a" text-anchor="start" font-weight="700">agent = LLM + harness</text>
+  <text x="300" y="46" font-size="13" fill="#64748b" text-anchor="start">LLM 只读写文字；什么时候调用它、给它看什么、怎么检查它写的东西，都是 harness</text>
+  <rect x="24" y="70" width="912" height="500" rx="16" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="44" y="96" font-size="13" fill="#6366f1" text-anchor="start" font-weight="700">harness（驾驭 LLM 的程序）</text>
+  <rect x="60" y="110" width="120" height="32" rx="16.0" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="120.0" y="130.55" font-size="13" fill="#0f172a" text-anchor="middle">用户的问题</text>
+  <rect x="780" y="110" width="120" height="32" rx="16.0" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="840.0" y="130.55" font-size="13" fill="#0f172a" text-anchor="middle">SQL 与结果</text>
+  <text x="175" y="176" font-size="13" fill="#64748b" text-anchor="middle" font-weight="700">准备输入</text>
+  <text x="785" y="176" font-size="13" fill="#64748b" text-anchor="middle" font-weight="700">检查输出</text>
+  <path d="M120,143 L120,160" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <rect x="60" y="188" width="230" height="70" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="74" y="209.25" font-size="15" fill="#3730a3" text-anchor="start" font-weight="700">编排</text>
+  <text x="74" y="227.35" font-size="12" fill="#4338ca" text-anchor="start">LangGraph 固定流程</text>
+  <text x="74" y="246.35" font-size="12" fill="#4338ca" text-anchor="start">决定何时调用 LLM</text>
+  <rect x="60" y="270" width="230" height="70" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="74" y="291.25" font-size="15" fill="#3730a3" text-anchor="start" font-weight="700">上下文</text>
+  <text x="74" y="309.35" font-size="12" fill="#4338ca" text-anchor="start">召回 · 合并 · 过滤</text>
+  <text x="74" y="328.35" font-size="12" fill="#4338ca" text-anchor="start">只给需要的表</text>
+  <rect x="60" y="352" width="230" height="70" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="74" y="373.25" font-size="15" fill="#3730a3" text-anchor="start" font-weight="700">知识与换算</text>
+  <text x="74" y="391.35" font-size="12" fill="#4338ca" text-anchor="start">指标 · 术语 · 示例</text>
+  <text x="74" y="410.35" font-size="12" fill="#4338ca" text-anchor="start">日期由程序换算</text>
+  <rect x="670" y="188" width="230" height="70" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="684" y="209.25" font-size="15" fill="#3730a3" text-anchor="start" font-weight="700">解析</text>
+  <text x="684" y="227.35" font-size="12" fill="#4338ca" text-anchor="start">JSON 容错 · 清洗 SQL</text>
+  <text x="684" y="246.35" font-size="12" fill="#4338ca" text-anchor="start">失败时降级</text>
+  <rect x="670" y="270" width="230" height="70" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="684" y="291.25" font-size="15" fill="#3730a3" text-anchor="start" font-weight="700">验证</text>
+  <text x="684" y="309.35" font-size="12" fill="#4338ca" text-anchor="start">只读 · EXPLAIN</text>
+  <text x="684" y="328.35" font-size="12" fill="#4338ca" text-anchor="start">语义检查</text>
+  <rect x="670" y="352" width="230" height="70" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="684" y="373.25" font-size="15" fill="#3730a3" text-anchor="start" font-weight="700">护栏</text>
+  <text x="684" y="391.35" font-size="12" fill="#4338ca" text-anchor="start">超时 · 行数上限</text>
+  <text x="684" y="410.35" font-size="12" fill="#4338ca" text-anchor="start">修正次数上限</text>
+  <rect x="365" y="215" width="230" height="180" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="480.0" y="275.1" font-size="26" fill="#78350f" text-anchor="middle" font-weight="700">LLM</text>
+  <text x="480.0" y="297.20000000000005" font-size="13" fill="#92400e" text-anchor="middle">读一段文字，写一段文字</text>
+  <text x="480.0" y="323.20000000000005" font-size="13" fill="#92400e" text-anchor="middle">扩写检索词 · 选表 · 写 SQL</text>
+  <text x="480.0" y="349.20000000000005" font-size="13" fill="#92400e" text-anchor="middle">单轮问数调用 6 次</text>
+  <circle cx="582" cy="228" r="5" fill="#f59e0b"/>
+  <path d="M290,223 L330,223 L330,305 L361,305" fill="none" stroke="#94a3b8" stroke-width="1.6"/>
+  <path d="M290,305 L330,305 L330,305 L361,305" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <path d="M290,387 L330,387 L330,305 L361,305" fill="none" stroke="#94a3b8" stroke-width="1.6"/>
+  <rect x="307.0" y="192" width="46.0" height="19" rx="4" fill="#ffffff"/>
+  <text x="330" y="205" font-size="12" fill="#64748b" text-anchor="middle">提示词</text>
+  <path d="M599,305 L630,305 L630,223 L666,223" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <path d="M599,305 L630,305 L630,305 L666,305" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <path d="M599,305 L630,305 L630,387 L666,387" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <rect x="601.0" y="192" width="58.0" height="19" rx="4" fill="#ffffff"/>
+  <text x="630" y="205" font-size="12" fill="#64748b" text-anchor="middle">原始文本</text>
+  <path d="M840,188 L840,143" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <path d="M670,402 C560,470 520,470 480,399" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arO)"/>
+  <rect x="483.1" y="449" width="183.8" height="19" rx="4" fill="#ffffff"/>
+  <text x="575" y="462" font-size="12" fill="#b45309" text-anchor="middle">具体报错 → 修正（最多 2 次）</text>
+  <rect x="60" y="500" width="268" height="48" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="74" y="529" font-size="14" fill="#0f172a" text-anchor="start" font-weight="700">环境</text>
+  <text x="110" y="529" font-size="12" fill="#475569" text-anchor="start">MySQL · Qdrant · ES · TEI</text>
+  <rect x="346" y="500" width="268" height="48" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="360" y="529" font-size="14" fill="#0f172a" text-anchor="start" font-weight="700">记忆</text>
+  <text x="396" y="529" font-size="12" fill="#475569" text-anchor="start">检查点 · 历史 · 上轮结果</text>
+  <rect x="632" y="500" width="268" height="48" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="646" y="529" font-size="14" fill="#0f172a" text-anchor="start" font-weight="700">观测与评测</text>
+  <text x="724" y="529" font-size="12" fill="#475569" text-anchor="start">SSE · 日志 · evals</text>
+  <text x="480" y="490" font-size="12" fill="#94a3b8" text-anchor="middle">底座：所有节点共用</text>
+</svg>
