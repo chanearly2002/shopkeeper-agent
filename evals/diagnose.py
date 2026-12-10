@@ -14,6 +14,8 @@
    三次的对错组合推断出错环节，见 evals/scoring.py 的 infer_stage。
    对照组要临时关掉全局 LLM 缓存，所以干预实验必须在全部答题结束后串行执行
 
+变异匹配和干预实验的判对都带舍入复核（evals/rounding.py），与正式判分一致。
+
 执行 SQL 的函数由调用方传入（evals/runner.py 的 execute），避免与 runner 循环导入。
 也可以单独运行，给已有的评测结果补上错误类型和结构差异（不调用 LLM）：
     uv run python -m evals.diagnose evals/results/glm-5.3-flash/evalfix
@@ -40,6 +42,7 @@ from evals.dataset import (
     tables_in_sql,
 )
 from evals.mutations import Mutant, classify_error, generate_mutants
+from evals.rounding import judge, recheck_equal, unrounded_rows
 from evals.sql_diff import diff_facts
 
 # execute(sql, today) -> 结果行
@@ -77,11 +80,18 @@ async def error_type(
     execute: Execute,
     cache: dict,
     key,
+    pred_sql: str | None = None,
 ) -> str | None:
-    """答错时按变异匹配归类；同一轮的变异结果按 key 缓存（原问法和换问法共用）"""
+    """
+    答错时按变异匹配归类；同一轮的变异结果按 key 缓存（原问法和换问法共用）
+
+    预测结果与变异结果比较时也做舍入复核（evals/rounding.py）：给了 pred_sql 时，
+    只靠舍入规则才等于某个变异的，用去掉舍入后的结果再比
+    """
     if key not in cache:
         cache[key] = await mutant_rows(turn, today, execute)
     rows, trap = cache[key]
+    unrounded = await unrounded_rows(pred_sql, today, execute)
     return classify_error(
         pred_rows,
         gold_rows,
@@ -90,6 +100,7 @@ async def error_type(
         bool(turn.get("order_matters")),
         results_equal,
         trap_label=f"本题陷阱（{category}）",
+        pred_equal=lambda p, r, o: recheck_equal(p, unrounded, r, o),
     )
 
 
@@ -218,10 +229,12 @@ async def intervene(
     async def attempt(ctx: dict) -> dict:
         sql = await regenerate({**base, **ctx}, context)
         rows = await _try(execute, sql, today) if sql else None
-        return {
-            "sql": sql,
-            "passed": rows is not None and results_equal(rows, gold_rows, order),
-        }
+        # 与正式判分相同，带舍入复核
+        passed = (
+            rows is not None
+            and (await judge(sql, rows, gold_rows, order, today, execute))[0]
+        )
+        return {"sql": sql, "passed": passed}
 
     with without_llm_cache():
         control = await attempt(
@@ -296,6 +309,7 @@ async def rediagnose(
                     execute,
                     cache,
                     (item["id"], t),
+                    r["sql"],
                 )
                 if pred is not None
                 else None
@@ -318,6 +332,19 @@ async def rediagnose(
     return report
 
 
+REGRESSION_HEADER = "## 与基线比较"
+
+
+def keep_regression_block(text: str, old_md: str) -> str:
+    """重新生成报告时没有基线，把原报告里“与基线比较”一节搬到第一个二级标题之前（runner 生成时的位置）"""
+    if REGRESSION_HEADER not in old_md:
+        return text
+    body = old_md.split(REGRESSION_HEADER, 1)[1].split("\n## ", 1)[0]
+    block = REGRESSION_HEADER + body.rstrip() + "\n\n"
+    head, sep, tail = text.partition("\n## ")
+    return head.rstrip() + "\n\n" + block + sep.lstrip("\n") + tail
+
+
 def _write_back(run_dir: Path, rows: list[dict], multiturn: bool) -> None:
     """把重新归因的错误类型写回结果文件，汇总里的错误类型统计和 Markdown 报告一并更新"""
     from evals.scoring import (
@@ -329,7 +356,10 @@ def _write_back(run_dir: Path, rows: list[dict], multiturn: bool) -> None:
     )
 
     kind = TurnResult if multiturn else CaseResult
-    results = [kind(**r) for r in rows]
+    # intent_correct 是 TurnResult 的属性（写进 results.jsonl 时带上），不是构造参数
+    results = [
+        kind(**{k: v for k, v in r.items() if k != "intent_correct"}) for r in rows
+    ]
     (run_dir / "results.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
         encoding="utf-8",
@@ -339,7 +369,7 @@ def _write_back(run_dir: Path, rows: list[dict], multiturn: bool) -> None:
     meta = summary["meta"]
     meta.setdefault("error_types_before", summary.get("error_types", {}))
     meta["rediagnosed"] = (
-        f"{date.today().isoformat()} 用当前 evals/mutations.py 重新做变异匹配（不调用 LLM），"
+        f"{date.today().isoformat()} 用当前 evals/mutations.py 和判分规则（含舍入复核）重新做变异匹配（不调用 LLM），"
         "原来的错误类型统计见 error_types_before"
     )
     summary["error_types"] = dict(
@@ -350,15 +380,10 @@ def _write_back(run_dir: Path, rows: list[dict], multiturn: bool) -> None:
     )
     render = render_dialog_markdown if multiturn else render_markdown
     md_path = run_dir / "summary.md"
+    old_md = md_path.read_text(encoding="utf-8") if md_path.exists() else ""
     # 报告末尾手写的说明（如重判记录，以“> ”开头）保留下来
-    notes = [
-        line
-        for line in (md_path.read_text(encoding="utf-8") if md_path.exists() else "")
-        .rstrip()
-        .splitlines()
-        if line.startswith("> ")
-    ]
-    text = render(summary, results, meta).rstrip()
+    notes = [line for line in old_md.rstrip().splitlines() if line.startswith("> ")]
+    text = keep_regression_block(render(summary, results, meta), old_md).rstrip()
     if notes:
         text += "\n\n" + "\n".join(notes)
     md_path.write_text(text + "\n", encoding="utf-8")
