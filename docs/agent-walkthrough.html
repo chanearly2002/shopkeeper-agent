@@ -312,23 +312,23 @@ td.ok{color:var(--moss)}td.warn{color:var(--brass)}
   <text x="314" y="130" font-size="13" fill="#334155" text-anchor="start">11 张表 · 94 个字段 · 13 个指标</text>
   <text x="36" y="208" font-size="15" fill="#0f172a" text-anchor="start" font-weight="700">三路召回</text>
   <text x="36" y="228" font-size="12" fill="#64748b" text-anchor="start">LLM 扩展检索词，程序检索</text>
-  <rect x="300" y="190" width="160.9" height="34" rx="6" fill="#e2e8f0" stroke="#94a3b8"/>
-  <text x="472.8510638297872" y="212" font-size="13" fill="#0f172a" text-anchor="start">36 个字段 · 18 个取值 · 10 个指标</text>
+  <rect x="300" y="190" width="156.4" height="34" rx="6" fill="#e2e8f0" stroke="#94a3b8"/>
+  <text x="468.3829787234042" y="212" font-size="13" fill="#0f172a" text-anchor="start">35 个字段 · 18 个取值 · 10 个指标</text>
   <text x="36" y="290" font-size="15" fill="#0f172a" text-anchor="start" font-weight="700">合并补全</text>
   <text x="36" y="310" font-size="12" fill="#64748b" text-anchor="start">程序补主外键、中间表、依赖字段</text>
-  <rect x="300" y="272" width="250.2" height="34" rx="6" fill="#c7d2fe" stroke="#818cf8"/>
-  <text x="562.2127659574468" y="294" font-size="13" fill="#3730a3" text-anchor="start">10 张表 · 56 个字段 · 表结构 1.7 万字符</text>
+  <rect x="300" y="272" width="241.3" height="34" rx="6" fill="#c7d2fe" stroke="#818cf8"/>
+  <text x="553.2765957446809" y="294" font-size="13" fill="#3730a3" text-anchor="start">10 张表 · 54 个字段 · 表结构 1.7 万字符</text>
   <text x="36" y="372" font-size="15" fill="#0f172a" text-anchor="start" font-weight="700">过滤</text>
   <text x="36" y="392" font-size="12" fill="#64748b" text-anchor="start">LLM 选名字，程序裁剪结构</text>
-  <rect x="300" y="354" width="40.2" height="34" rx="6" fill="#fde68a" stroke="#f59e0b"/>
-  <text x="352.2127659574468" y="376" font-size="13" fill="#78350f" text-anchor="start">4 张表 · 9 个字段 · 1 个指标 · 3.4 千字符</text>
-  <circle cx="342.2127659574468" cy="354" r="5" fill="#f59e0b"/>
+  <rect x="300" y="354" width="49.1" height="34" rx="6" fill="#fde68a" stroke="#f59e0b"/>
+  <text x="361.1489361702128" y="376" font-size="13" fill="#78350f" text-anchor="start">5 张表 · 11 个字段 · 1 个指标 · 3.9 千字符</text>
+  <circle cx="351.1489361702128" cy="354" r="5" fill="#f59e0b"/>
   <path d="M296,215 C270,240 270,262 296,280" fill="none" stroke="#6366f1" stroke-width="1.6" marker-end="url(#context-funnel-arA)"/>
-  <text x="480.8510638297872" y="245" font-size="12" fill="#4338ca" text-anchor="start" font-weight="700">+20 个字段：宁多勿少</text>
+  <text x="480.8510638297872" y="245" font-size="12" fill="#4338ca" text-anchor="start" font-weight="700">+19 个字段：宁多勿少</text>
   <path d="M296,297 C270,322 270,344 296,362" fill="none" stroke="#f59e0b" stroke-width="1.6" marker-end="url(#context-funnel-arO)"/>
-  <text x="370.2127659574468" y="327" font-size="12" fill="#b45309" text-anchor="start" font-weight="700">−84%：只留真正用到的</text>
+  <text x="370.2127659574468" y="327" font-size="12" fill="#b45309" text-anchor="start" font-weight="700">−80%：只留真正用到的</text>
   <rect x="36" y="418" width="848" height="36" rx="8" fill="#fffbeb" stroke="#fde68a"/>
-  <text x="52" y="441" font-size="13" fill="#92400e" text-anchor="start">生成 SQL 的提示词共约 4.9 千字符；过滤节点自己的提示词最长（要看全部候选），约 1.8 万字符</text>
+  <text x="52" y="441" font-size="13" fill="#92400e" text-anchor="start">生成 SQL 的提示词共约 5.3 千字符；过滤节点自己的提示词最长（要看全部候选），约 1.8 万字符</text>
 </svg>
 </div><figcaption>一次运行的实测。召回宁多勿少，合并时还会再加字段，过滤时 LLM 选出真正用到的，程序按名字裁剪。</figcaption></figure>
 <blockquote><p>“finding the smallest possible set of high-signal tokens that maximize the likelihood of some desired outcome”</p><cite><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">Effective context engineering for AI agents</a></cite></blockquote>
@@ -395,10 +395,11 @@ td.ok{color:var(--moss)}td.warn{color:var(--brass)}
 <p>局限也很清楚：这个循环只能发现“执行不了”和已知的写法问题，发现不了<b>能执行但数不对</b>的 SQL。</p>
 <h3>3.9 执行与护栏</h3>
 <p>执行前再做一次只读检查，执行时有超时和行数上限。写操作根本到不了数据库，而不是靠提示词里一句“禁止写操作”。这就是 <b>poka-yoke</b>（防错设计）。但数据库账号本身仍有写权限，护栏只有程序这一层。</p>
-<p class="lab"><b>在 notebook 里动手</b>第 3 节：关掉检索词扩展比较召回结果；用中间表算法跑一个例子；还原生成节点实际收到的提示词；给一条有两处错误的 SQL，看校验循环分两轮修好它。</p>
+<p class="lab"><b>在 notebook 里动手</b>第 3 节：关掉检索词扩展比较召回结果；用中间表算法跑一个例子；还原生成节点实际收到的提示词；给一条有两处错误的 SQL，看校验循环怎么修好它。</p>
 </section><section id="s4"><h2>4. 最小 harness 对比</h2>
 <p class="lead">只用同一个 LLM 和向量库写一个 60 行的问数流程：检索字段 → 拼表结构 → 生成 → EXPLAIN 不过就改一次。没有指标定义、术语、中间表、过滤、日期、语义检查。</p>
 <p>在三道业务口径陷阱题上和完整版比：“销售额”指什么（术语）、类目销售额会不会重复计算（粒度）、订单到类目要经过哪两张中间表（关联路径）。重点看最小版<b>错在哪</b>：每一种错都对应完整版里的某个 harness 部件。</p>
+<p>notebook 里那次运行：最小版 3 题对 1 题，完整版 3 题全对。最小版把“销售额”当成按下单日期筛选的明细金额；毛利题只召回到 <code>dim_sku.cost_price</code>，干脆回答“缺少字段、无法计算”；类目销售额题碰巧答对。同一个类目问题换成“支付金额”的说法，最小版就因为没召回到类目表而放弃：不扩展检索词，召回随措辞摇摆。</p>
 <p>还有一个更重要的观察：<b>最小版答错时，SQL 通常也能执行。</b>当前基线里 glm-5.3-flash 的失败全部是“能执行但结果不符”，没有一次是执行不了。这类错误要靠上游的上下文预防，校验循环拦不住。</p>
 <p class="lab"><b>在 notebook 里动手</b>第 4 节：跑对比表，然后按练习逐个给最小版加上 harness 部件，记下哪道题在哪一步变对。</p>
 </section><section id="s5"><h2>5. 多轮问数</h2>
@@ -568,7 +569,7 @@ td.ok{color:var(--moss)}td.warn{color:var(--brass)}
 <div class="scroll"><table><thead><tr><th>harness 部件</th><th>本项目</th><th>对应原则</th><th>现状</th></tr></thead><tbody>
 <tr><td>编排</td><td>LangGraph 固定流程</td><td>简单优先</td><td class="ok">可预测、可评测</td></tr>
 <tr><td>检索</td><td>推理前一次性召回</td><td>推理前与即时检索可以混用</td><td class="warn">漏掉的补不回来</td></tr>
-<tr><td>精简</td><td>LLM 选，程序裁</td><td>最小的高信号集合</td><td class="ok">缩到约五分之一</td></tr>
+<tr><td>精简</td><td>LLM 选，程序裁</td><td>最小的高信号集合</td><td class="ok">缩到约四分之一</td></tr>
 <tr><td>知识</td><td>指标、术语、示例按需进入</td><td>合适的高度、典型示例</td><td class="ok">提示词保持通用</td></tr>
 <tr><td>程序代劳</td><td>日期、关联路径、只读</td><td>确定的事不交给模型</td><td class="ok">弱模型提升明显</td></tr>
 <tr><td>验证</td><td>只读、EXPLAIN、语义检查</td><td>规则反馈最好</td><td class="warn">抓不住能执行的错</td></tr>
