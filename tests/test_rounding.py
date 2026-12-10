@@ -275,3 +275,92 @@ def test_strip_rounding_ordinal_references():
         )
         is None
     )
+
+
+# ---------------------------------------------------------------------------
+# 按作用域解析外层的列，不再按列名一律当作被引用
+# ---------------------------------------------------------------------------
+
+_CTE_S = "WITH c AS (SELECT u, ROUND(SUM(x), 2) AS s FROM f GROUP BY u) "
+
+
+def test_strip_rounding_resolves_qualified_columns():
+    # 外层筛选的 g.s 是物理表的列，与 CTE 的 s 同名但无关
+    assert strip_rounding(
+        _CTE_S + "SELECT c.u, c.s FROM c JOIN g ON c.u = g.u WHERE g.s > 1"
+    ) == (
+        "WITH c AS (SELECT u, SUM(x) AS s FROM f GROUP BY u) "
+        "SELECT c.u, c.s FROM c JOIN g ON c.u = g.u WHERE g.s > 1"
+    )
+    # 带表名指向 CTE：不动
+    assert (
+        strip_rounding(
+            _CTE_S + "SELECT c.u, c.s FROM c JOIN g ON c.u = g.u WHERE c.s > 1"
+        )
+        is None
+    )
+
+
+def test_strip_rounding_same_name_in_two_ctes():
+    # 两个 CTE 都有输出列 s，只有 b.s 被筛选
+    sql = (
+        "WITH a AS (SELECT u, ROUND(SUM(x), 2) AS s FROM f GROUP BY u), "
+        "b AS (SELECT u, ROUND(AVG(y), 2) AS s FROM g GROUP BY u) "
+        "SELECT a.u, a.s, b.s AS s2 FROM a JOIN b ON a.u = b.u WHERE b.s > 1"
+    )
+    assert strip_rounding(sql) == (
+        "WITH a AS (SELECT u, SUM(x) AS s FROM f GROUP BY u), "
+        "b AS (SELECT u, ROUND(AVG(y), 2) AS s FROM g GROUP BY u) "
+        "SELECT a.u, a.s, b.s AS s2 FROM a JOIN b ON a.u = b.u WHERE b.s > 1"
+    )
+
+
+def test_strip_rounding_through_star_and_union():
+    # SELECT * 透传后被外层排序
+    assert (
+        strip_rounding(
+            _CTE_S + ", d AS (SELECT * FROM c) SELECT u FROM d ORDER BY s DESC LIMIT 3"
+        )
+        is None
+    )
+    # 派生表是 UNION ALL：外层筛选 v 时各成员的 v 都不动，只输出时都去掉
+    union = (
+        "(SELECT 1 AS k, ROUND(SUM(x), 2) AS v FROM f "
+        "UNION ALL SELECT 2, ROUND(SUM(y), 2) FROM g) AS t"
+    )
+    assert strip_rounding(f"SELECT k, v FROM {union} WHERE v > 0") is None
+    assert strip_rounding(f"SELECT k, v FROM {union}") == (
+        "SELECT k, v FROM (SELECT 1 AS k, SUM(x) AS v FROM f "
+        "UNION ALL SELECT 2, SUM(y) FROM g) AS t"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 用乘除写的舍入
+# ---------------------------------------------------------------------------
+
+
+def test_strip_rounding_scaled_integer_rounding():
+    assert strip_rounding("SELECT FLOOR(AVG(x) * 100) / 100 AS a FROM t") == (
+        "SELECT AVG(x) * 100 / 100 AS a FROM t"
+    )
+    assert strip_rounding(
+        "SELECT CEIL(AVG(x) * 100) / 100.0 AS a, CAST(SUM(x) * 100 AS SIGNED) / 100 AS b, "
+        "FLOOR(AVG(x) * 10000 + 0.5) / 100 AS pct FROM t"
+    ) == (
+        "SELECT AVG(x) * 100 / 100.0 AS a, SUM(x) * 100 / 100 AS b, "
+        "AVG(x) * 10000 / 100 AS pct FROM t"
+    )
+    assert strip_rounding("SELECT (FLOOR(AVG(x) * 100)) / 100 AS a FROM t") == (
+        "SELECT (AVG(x) * 100) / 100 AS a FROM t"
+    )
+
+
+def test_strip_rounding_keeps_bucketing_and_filters():
+    # 分桶、取整周数不是舍入；条件里的手写舍入决定筛选
+    assert (
+        strip_rounding("SELECT FLOOR(age / 10) * 10 AS b, COUNT(*) FROM t GROUP BY b")
+        is None
+    )
+    assert strip_rounding("SELECT FLOOR(DATEDIFF(a, b) / 7) AS w FROM t") is None
+    assert strip_rounding("SELECT u FROM t WHERE FLOOR(x * 100) / 100 > 1") is None
