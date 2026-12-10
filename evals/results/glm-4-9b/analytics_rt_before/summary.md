@@ -35,8 +35,9 @@
 
 | 错误类型 | 次数 |
 | --- | --- |
-| 未匹配（见结构差异） | 16 |
+| 未匹配（见结构差异） | 15 |
 | SQL不可执行 | 6 |
+| 先筛选再开窗，取数范围不够 | 1 |
 
 ## 失败明细
 
@@ -46,7 +47,7 @@
 | pareto_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - | 时间筛选的日期角色不同：模型 无，标准 支付（pay_date_id）; 求和字段不同：模型 item_amount，标准 pay_amount、sales; 少了分组：sku_id; 窗口函数不同：模型 无，标准 SUM |
 | topn_group_01 | question | 过滤误删 | 未匹配（见结构差异） | - | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1054, "Unknown column 'd2.brand_name' in 'field list'") |
 | topn_group_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 求和字段不同：模型 item_amount，标准 pay_amount; 窗口函数不同：模型 无，标准 ROWNUMBER; 使用了当前时间函数：CURRENT_DATE; 多了 LIMIT |
-| mom_01 | question | 结果不符 | 未匹配（见结构差异） | - | 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 多了分组：month; 少了分组：FLOOR(pay_date_id / 100) |
+| mom_01 | question | 结果不符 | 先筛选再开窗，取数范围不够 | - | 时间筛选的日期角色不同：模型 date_id、year、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 多了分组：month; 少了分组：FLOOR(pay_date_id / 100) |
 | mom_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - | 时间筛选的日期角色不同：模型 date_id、支付（pay_date_id），标准 支付（pay_date_id）; 多了表：dim_date; 多了分组：DATE_FORMAT(date_id, '%Y-%m'); 少了分组：FLOOR(pay_date_id / 100) |
 | moving_avg_01 | question | SQL不可执行 | SQL不可执行 | - | SQLValidationError: SQL 经过 2 次修正仍未通过校验：(1054, "Unknown column 'fact_order_item.pay_date_id' in 'on clause'") |
 | moving_avg_01 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 date_id、month、支付（pay_date_id），标准 date_id、支付（pay_date_id）; 多了表：dim_date; 多了分组：day; 少了分组：pay_date_id |

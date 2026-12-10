@@ -364,6 +364,7 @@ def classify_error(
     order_matters: bool,
     equal: Callable[[list[dict], list[dict], bool], bool],
     trap_label: str = "本题陷阱",
+    pred_equal: Callable[[list[dict], list[dict], bool], bool] | None = None,
 ) -> str | None:
     """
     预测结果等于哪个变异的结果，就归为哪种错误；都不等时返回 None
@@ -371,13 +372,16 @@ def classify_error(
     - 变异结果与标准答案相同（这份数据测不出这种错误）或执行失败（rows 为 None）时跳过
     - 同时匹配多个变异时取算子最少的；算子数相同的并列，用“／”连接
     - 通用变异都不匹配时再看本题自带的 trap_sql
+    - pred_equal 用来比较预测结果和变异结果（默认同 equal）；调用方传入带舍入复核的比较，
+      免得模型的舍入让它“等于”一个只差一点的变异
     """
+    pred_equal = pred_equal or equal
     matched = [
         m
         for m, rows in mutant_rows
         if rows is not None
         and not equal(rows, gold_rows, order_matters)
-        and equal(pred_rows, rows, order_matters)
+        and pred_equal(pred_rows, rows, order_matters)
     ]
     if matched:
         fewest = min(len(m.ops) for m in matched)
@@ -386,7 +390,7 @@ def classify_error(
     if (
         trap_rows is not None
         and not equal(trap_rows, gold_rows, order_matters)
-        and equal(pred_rows, trap_rows, order_matters)
+        and pred_equal(pred_rows, trap_rows, order_matters)
     ):
         return trap_label
     return None

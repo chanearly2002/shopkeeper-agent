@@ -12,7 +12,13 @@
       "hits": 135,
       "misses": 24
     },
-    "note": "LLM_MODEL=glm-4-9b LLM_TEMPERATURE=0.01，--paraphrases；程序换算相对时间之后（第二版提示：不写具体字段名），与 analytics_rt_before 用同一份 LLM 缓存配对回放"
+    "note": "LLM_MODEL=glm-4-9b LLM_TEMPERATURE=0.01，--paraphrases；程序换算相对时间之后（第二版提示：不写具体字段名），与 analytics_rt_before 用同一份 LLM 缓存配对回放",
+    "error_types_before": {
+      "未匹配（见结构差异）": 12,
+      "SQL不可执行": 8,
+      "先筛选再开窗，取数范围不够": 1
+    },
+    "rediagnosed": "2026-12-10 用当前 evals/mutations.py 和判分规则（含舍入复核）重新做变异匹配（不调用 LLM），原来的错误类型统计见 error_types_before"
   },
   "total": 22,
   "passed": 1,
@@ -98,9 +104,9 @@
   "avg_seconds": 24.9,
   "lint_flagged": 0,
   "error_types": {
-    "未匹配（见结构差异）": 12,
+    "未匹配（见结构差异）": 11,
     "SQL不可执行": 8,
-    "先筛选再开窗，取数范围不够": 1
+    "先筛选再开窗，取数范围不够": 2
   },
   "diagnosed_stages": {},
   "per_case": {

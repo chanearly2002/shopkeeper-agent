@@ -17,7 +17,7 @@
       "未匹配（见结构差异）": 16,
       "SQL不可执行": 6
     },
-    "rediagnosed": "2026-12-06 用当前 evals/mutations.py 重新做变异匹配（不调用 LLM），原来的错误类型统计见 error_types_before"
+    "rediagnosed": "2026-12-10 用当前 evals/mutations.py 和判分规则（含舍入复核）重新做变异匹配（不调用 LLM），原来的错误类型统计见 error_types_before"
   },
   "total": 22,
   "passed": 0,
@@ -103,8 +103,9 @@
   "avg_seconds": 22.86,
   "lint_flagged": 3,
   "error_types": {
-    "未匹配（见结构差异）": 16,
-    "SQL不可执行": 6
+    "未匹配（见结构差异）": 15,
+    "SQL不可执行": 6,
+    "先筛选再开窗，取数范围不够": 1
   },
   "diagnosed_stages": {
     "生成": 21,

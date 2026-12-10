@@ -23,7 +23,13 @@ from datetime import date
 from pathlib import Path
 
 from evals.dataset import load_dataset
-from evals.diagnose import _dataset_of, _try, error_type, explain
+from evals.diagnose import (
+    _dataset_of,
+    _try,
+    error_type,
+    explain,
+    keep_regression_block,
+)
 from evals.rounding import judge
 from evals.scoring import (
     STAGE_INVALID_SQL,
@@ -37,8 +43,6 @@ from evals.scoring import (
     summarize,
     summarize_dialogs,
 )
-
-REGRESSION_HEADER = "## 与基线比较"
 
 
 async def rescore(run_dir: Path) -> tuple[list[dict], list[dict]]:
@@ -106,21 +110,20 @@ async def rescore(run_dir: Path) -> tuple[list[dict], list[dict]]:
                 else attribute_failure(**common)
             )
             r["error_type"] = await error_type(
-                turn, item["category"], today, pred, gold, execute, mutant_cache, key
+                turn,
+                item["category"],
+                today,
+                pred,
+                gold,
+                execute,
+                mutant_cache,
+                key,
+                r["sql"],
             )
             r["diff_facts"] = explain(r["sql"], turn["gold_sql"])
     finally:
         await dw_mysql_client_manager.close()
     return rows, changes
-
-
-def _regression_block(md: str) -> str:
-    """原报告里“与基线比较”一节（重新生成报告时没有基线，原样搬过来）"""
-    if REGRESSION_HEADER not in md:
-        return ""
-    rest = md.split(REGRESSION_HEADER, 1)[1]
-    body = rest.split("\n## ", 1)[0]
-    return REGRESSION_HEADER + body.rstrip() + "\n\n"
 
 
 def write_back(run_dir: Path, rows: list[dict]) -> dict:
@@ -153,12 +156,7 @@ def write_back(run_dir: Path, rows: list[dict]) -> dict:
     notes = [line for line in old_md.rstrip().splitlines() if line.startswith("> ")]
     render = render_dialog_markdown if multiturn else render_markdown
     text = render(summary, results, meta)
-    block = _regression_block(old_md)
-    if block:
-        # 放在第一个二级标题之前，与 runner 生成的报告位置相同
-        head, sep, tail = text.partition("\n## ")
-        text = head.rstrip() + "\n\n" + block + sep.lstrip("\n") + tail
-    text = text.rstrip()
+    text = keep_regression_block(text, old_md).rstrip()
     if notes:
         text += "\n\n" + "\n".join(notes)
     md_path.write_text(text + "\n", encoding="utf-8")
