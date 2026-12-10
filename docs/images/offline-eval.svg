@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',-apple-system,'Segoe UI',sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0ea5e9"/>
+    </marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="560" rx="16" fill="#ffffff"/>
+
+  <!-- 左列：数仓数据 -->
+  <text x="30" y="52" font-size="13" fill="#94a3b8" font-weight="600" letter-spacing="2">数仓数据</text>
+  <g filter="url(#sh)">
+    <rect x="30" y="70" width="180" height="88" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="30" y="236" width="180" height="98" rx="12" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.5"/>
+  </g>
+  <text x="50" y="100" font-size="16" font-weight="700" fill="#0f172a">dw_generator</text>
+  <text x="50" y="124" font-size="13" fill="#64748b">固定种子生成数据</text>
+  <text x="50" y="145" font-size="12" fill="#94a3b8">可导出 SQL 快照</text>
+  <line x1="120" y1="160" x2="120" y2="232" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <text x="50" y="268" font-size="18" font-weight="700" fill="#0c4a6e">MySQL dw</text>
+  <text x="50" y="294" font-size="13" fill="#0369a1">教学数仓</text>
+  <text x="50" y="318" font-size="12" fill="#0284c7">4 事实表 · 7 维度表</text>
+
+  <!-- 上：构建知识库 -->
+  <rect x="250" y="24" width="680" height="204" rx="16" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="270" y="52" font-size="15" font-weight="700" fill="#0f172a">构建知识库</text>
+  <text x="358" y="52" font-size="12" fill="#94a3b8">build_meta_knowledge</text>
+
+  <g filter="url(#sh)">
+    <rect x="270" y="70" width="190" height="60" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="270" y="142" width="190" height="60" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  </g>
+  <text x="288" y="96" font-size="14" font-weight="700" fill="#0f172a">meta_config.yaml</text>
+  <text x="288" y="118" font-size="12" fill="#64748b">表 · 字段 · 指标 · 术语</text>
+  <text x="288" y="168" font-size="14" font-weight="700" fill="#0f172a">sql_examples.yaml</text>
+  <text x="288" y="190" font-size="12" fill="#64748b">已验证的问答示例</text>
+  <line x1="462" y1="100" x2="496" y2="100" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="462" y1="172" x2="496" y2="172" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <g filter="url(#sh)">
+    <rect x="500" y="70" width="170" height="132" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  </g>
+  <text x="518" y="98" font-size="15" font-weight="700" fill="#3730a3">MetaKnowledge</text>
+  <text x="518" y="118" font-size="15" font-weight="700" fill="#3730a3">Service</text>
+  <g font-size="12" fill="#4338ca">
+    <rect x="518" y="134" width="84" height="24" rx="12" fill="#e0e7ff"/><text x="560" y="150" text-anchor="middle">先校验配置</text>
+    <rect x="518" y="164" width="72" height="24" rx="12" fill="#e0e7ff"/><text x="554" y="180" text-anchor="middle">幂等写入</text>
+  </g>
+
+  <g stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)">
+    <line x1="672" y1="90" x2="716" y2="90"/>
+    <line x1="672" y1="136" x2="716" y2="136"/>
+    <line x1="672" y1="182" x2="716" y2="182"/>
+  </g>
+  <g filter="url(#sh)">
+    <rect x="720" y="70" width="190" height="40" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="720" y="116" width="190" height="40" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="720" y="162" width="190" height="40" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  </g>
+  <rect x="720" y="70" width="5" height="40" rx="2" fill="#0ea5e9"/>
+  <rect x="720" y="116" width="5" height="40" rx="2" fill="#a855f7"/>
+  <rect x="720" y="162" width="5" height="40" rx="2" fill="#14b8a6"/>
+  <text x="738" y="95" font-size="14" font-weight="700" fill="#0f172a">MySQL meta</text>
+  <text x="896" y="95" font-size="12" fill="#64748b" text-anchor="end">元数据</text>
+  <text x="738" y="141" font-size="14" font-weight="700" fill="#0f172a">Qdrant</text>
+  <text x="896" y="141" font-size="12" fill="#64748b" text-anchor="end">经 TEI 向量化</text>
+  <text x="738" y="187" font-size="14" font-weight="700" fill="#0f172a">Elasticsearch</text>
+  <text x="896" y="187" font-size="12" fill="#64748b" text-anchor="end">字段取值</text>
+
+  <!-- dw → 构建 -->
+  <path d="M212,262 H585 V206" fill="none" stroke="#0ea5e9" stroke-width="1.6" marker-end="url(#arB)"/>
+  <text x="250" y="254" font-size="12" fill="#0284c7">实查字段类型 · 样例值 · 全部取值</text>
+
+  <!-- 下：评测 -->
+  <rect x="250" y="296" width="680" height="244" rx="16" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="270" y="324" font-size="15" font-weight="700" fill="#0f172a">评测</text>
+  <text x="306" y="324" font-size="12" fill="#94a3b8">evals/</text>
+
+  <g filter="url(#sh)">
+    <rect x="270" y="344" width="180" height="124" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+  </g>
+  <text x="288" y="372" font-size="15" font-weight="700" fill="#0f172a">评测集</text>
+  <g font-size="13" fill="#334155">
+    <circle cx="292" cy="395" r="3.5" fill="#6366f1"/><text x="302" y="400">50 道口径陷阱题</text>
+    <circle cx="292" cy="420" r="3.5" fill="#6366f1"/><text x="302" y="425">11 道复杂分析题</text>
+    <circle cx="292" cy="445" r="3.5" fill="#6366f1"/><text x="302" y="450">28 段多轮对话</text>
+  </g>
+  <line x1="452" y1="410" x2="486" y2="410" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <rect x="500" y="306" width="160" height="30" rx="15" fill="#fffbeb" stroke="#fcd34d" stroke-dasharray="4 3"/>
+  <text x="580" y="326" font-size="12" fill="#92400e" text-anchor="middle">LLM 录制缓存 · 可回放</text>
+  <line x1="580" y1="338" x2="580" y2="354" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+
+  <g filter="url(#sh)">
+    <rect x="490" y="358" width="180" height="116" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  </g>
+  <text x="508" y="386" font-size="16" font-weight="700" fill="#3730a3">runner</text>
+  <text x="572" y="386" font-size="12" fill="#6366f1">单轮 / 多轮</text>
+  <g font-size="12" fill="#4338ca">
+    <rect x="508" y="400" width="50" height="24" rx="12" fill="#e0e7ff"/><text x="533" y="416" text-anchor="middle">答题</text>
+    <rect x="564" y="400" width="50" height="24" rx="12" fill="#e0e7ff"/><text x="589" y="416" text-anchor="middle">判分</text>
+    <rect x="508" y="432" width="50" height="24" rx="12" fill="#e0e7ff"/><text x="533" y="448" text-anchor="middle">归因</text>
+    <rect x="564" y="432" width="74" height="24" rx="12" fill="#e0e7ff"/><text x="601" y="448" text-anchor="middle">基线门禁</text>
+  </g>
+  <line x1="672" y1="390" x2="706" y2="390" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <g filter="url(#sh)">
+    <rect x="710" y="358" width="200" height="60" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="710" y="440" width="200" height="60" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  </g>
+  <text x="728" y="384" font-size="14" font-weight="700" fill="#0f172a">评测结果</text>
+  <text x="728" y="406" font-size="12" fill="#64748b">reports · results · baselines</text>
+  <line x1="810" y1="420" x2="810" y2="436" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <text x="728" y="466" font-size="14" font-weight="700" fill="#0f172a">diagnose · rescore</text>
+  <text x="728" y="488" font-size="12" fill="#64748b">重新归因 / 判分，不调大模型</text>
+
+  <!-- dw → 评测 -->
+  <path d="M120,336 V514 H580 V478" fill="none" stroke="#0ea5e9" stroke-width="1.6" marker-end="url(#arB)"/>
+  <text x="270" y="508" font-size="12" fill="#0284c7">执行标准 SQL 与模型 SQL，比对结果</text>
+</svg>

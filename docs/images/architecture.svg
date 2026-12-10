@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',-apple-system,'Segoe UI',sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+    </marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="640" rx="16" fill="#ffffff"/>
+
+  <!-- 左侧层名 -->
+  <g font-size="13" fill="#94a3b8" font-weight="600" letter-spacing="2">
+    <text x="40" y="66">前端</text>
+    <text x="40" y="160">后端</text>
+    <text x="40" y="178" font-size="11" font-weight="400" letter-spacing="0">FastAPI</text>
+    <text x="40" y="560">存储</text>
+    <text x="40" y="578" font-size="11" font-weight="400" letter-spacing="0">docker</text>
+  </g>
+
+  <!-- 前端 -->
+  <g filter="url(#sh)">
+    <rect x="110" y="28" width="580" height="64" rx="12" fill="#f0f9ff" stroke="#bae6fd"/>
+  </g>
+  <text x="134" y="58" font-size="18" font-weight="700" fill="#0c4a6e">Web 界面</text>
+  <text x="134" y="80" font-size="13" fill="#0369a1">React 19 · Vite</text>
+  <g font-size="13" fill="#075985">
+    <rect x="390" y="46" width="76" height="28" rx="14" fill="#e0f2fe"/><text x="428" y="65" text-anchor="middle">对话</text>
+    <rect x="476" y="46" width="96" height="28" rx="14" fill="#e0f2fe"/><text x="524" y="65" text-anchor="middle">流程进度</text>
+    <rect x="582" y="46" width="92" height="28" rx="14" fill="#e0f2fe"/><text x="628" y="65" text-anchor="middle">历史会话</text>
+  </g>
+
+  <!-- 前端 ⇄ 后端 -->
+  <line x1="370" y1="96" x2="370" y2="132" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="430" y1="132" x2="430" y2="96" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <text x="360" y="119" font-size="12" fill="#64748b" text-anchor="end">提问</text>
+  <text x="440" y="119" font-size="12" fill="#64748b">SSE 事件流</text>
+
+  <!-- 后端区 -->
+  <rect x="96" y="136" width="608" height="382" rx="16" fill="#f8fafc" stroke="#e2e8f0"/>
+
+  <!-- api / services -->
+  <g filter="url(#sh)">
+    <rect x="120" y="156" width="270" height="52" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="410" y="156" width="270" height="52" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  </g>
+  <text x="140" y="188" font-size="16" font-weight="700" fill="#0f172a">api</text>
+  <text x="176" y="188" font-size="13" fill="#64748b">问数 · 历史会话</text>
+  <text x="430" y="188" font-size="16" font-weight="700" fill="#0f172a">services</text>
+  <text x="508" y="188" font-size="13" fill="#64748b">QueryService</text>
+  <line x1="390" y1="182" x2="408" y2="182" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="545" y1="210" x2="545" y2="234" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- agent 核心 -->
+  <g filter="url(#sh)">
+    <rect x="120" y="238" width="560" height="176" rx="14" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  </g>
+  <text x="140" y="266" font-size="16" font-weight="700" fill="#3730a3">agent</text>
+  <text x="196" y="266" font-size="13" fill="#6366f1">LangGraph 两层图</text>
+
+  <rect x="140" y="282" width="220" height="112" rx="10" fill="#ffffff" stroke="#c7d2fe"/>
+  <text x="160" y="312" font-size="16" font-weight="700" fill="#1e1b4b">多轮会话图</text>
+  <g font-size="13" fill="#4338ca">
+    <rect x="160" y="328" width="56" height="26" rx="13" fill="#e0e7ff"/><text x="188" y="346" text-anchor="middle">改写</text>
+    <rect x="224" y="328" width="56" height="26" rx="13" fill="#e0e7ff"/><text x="252" y="346" text-anchor="middle">反问</text>
+    <rect x="160" y="360" width="120" height="26" rx="13" fill="#e0e7ff"/><text x="220" y="378" text-anchor="middle">基于结果回答</text>
+  </g>
+
+  <line x1="362" y1="338" x2="436" y2="338" stroke="#6366f1" stroke-width="1.8" marker-end="url(#arA)"/>
+  <text x="399" y="328" font-size="12" fill="#6366f1" text-anchor="middle">需要查库</text>
+
+  <rect x="440" y="282" width="220" height="112" rx="10" fill="#ffffff" stroke="#c7d2fe"/>
+  <text x="460" y="312" font-size="16" font-weight="700" fill="#1e1b4b">单轮问数图</text>
+  <g font-size="13" fill="#4338ca">
+    <text x="460" y="346">召回 → 过滤 → 生成</text>
+    <text x="460" y="374">校验 / 修正 → 执行</text>
+  </g>
+
+  <!-- repositories -->
+  <line x1="400" y1="416" x2="400" y2="440" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <g filter="url(#sh)">
+    <rect x="120" y="444" width="560" height="52" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  </g>
+  <text x="140" y="476" font-size="16" font-weight="700" fill="#0f172a">repositories</text>
+  <text x="252" y="476" font-size="13" fill="#64748b">统一封装各存储的读写</text>
+
+  <!-- 右侧：大模型 / SQLite -->
+  <g filter="url(#sh)">
+    <rect x="740" y="282" width="190" height="112" rx="12" fill="#fffbeb" stroke="#fcd34d"/>
+    <rect x="740" y="156" width="190" height="76" rx="12" fill="#f0fdf4" stroke="#86efac"/>
+  </g>
+  <text x="760" y="314" font-size="16" font-weight="700" fill="#78350f">大模型</text>
+  <text x="760" y="342" font-size="13" fill="#92400e">OpenAI 兼容接口</text>
+  <text x="760" y="366" font-size="13" fill="#b45309">默认 glm-5.3-flash</text>
+  <line x1="682" y1="338" x2="736" y2="338" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+
+  <text x="760" y="186" font-size="16" font-weight="700" fill="#14532d">SQLite</text>
+  <text x="760" y="212" font-size="13" fill="#166534">会话检查点 · 历史记录</text>
+  <line x1="682" y1="182" x2="736" y2="182" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- repositories → 存储 -->
+  <line x1="400" y1="498" x2="400" y2="530" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- 存储层 -->
+  <g filter="url(#sh)">
+    <rect x="110" y="534" width="104" height="80" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="229" y="534" width="104" height="80" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="348" y="534" width="104" height="80" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="467" y="534" width="104" height="80" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="586" y="534" width="104" height="80" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  </g>
+  <g>
+    <rect x="110" y="534" width="104" height="5" rx="2" fill="#0ea5e9"/>
+    <rect x="229" y="534" width="104" height="5" rx="2" fill="#0ea5e9"/>
+    <rect x="348" y="534" width="104" height="5" rx="2" fill="#a855f7"/>
+    <rect x="467" y="534" width="104" height="5" rx="2" fill="#14b8a6"/>
+    <rect x="586" y="534" width="104" height="5" rx="2" fill="#a855f7"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="162" y="572" font-size="15" font-weight="700" fill="#0f172a">MySQL meta</text>
+    <text x="162" y="596" font-size="13" fill="#64748b">元数据</text>
+    <text x="281" y="572" font-size="15" font-weight="700" fill="#0f172a">MySQL dw</text>
+    <text x="281" y="596" font-size="13" fill="#64748b">教学数仓</text>
+    <text x="400" y="572" font-size="15" font-weight="700" fill="#0f172a">Qdrant</text>
+    <text x="400" y="596" font-size="13" fill="#64748b">字段 / 指标向量</text>
+    <text x="519" y="572" font-size="14" font-weight="700" fill="#0f172a">Elasticsearch</text>
+    <text x="519" y="596" font-size="13" fill="#64748b">字段取值检索</text>
+    <text x="638" y="572" font-size="15" font-weight="700" fill="#0f172a">TEI</text>
+    <text x="638" y="596" font-size="13" fill="#64748b">Embedding</text>
+  </g>
+
+  <!-- 图例 -->
+  <g font-size="12" fill="#64748b">
+    <line x1="740" y1="560" x2="776" y2="560" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="786" y="564">调用 / 读写</text>
+    <line x1="740" y1="588" x2="776" y2="588" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+    <text x="786" y="592">LLM 调用</text>
+  </g>
+</svg>
