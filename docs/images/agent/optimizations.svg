@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 520" width="940" height="520" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',-apple-system,'Segoe UI',sans-serif" role="img" aria-label="优化点地图：先做左上角">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker><marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f59e0b"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#22c55e"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ef4444"/></marker><filter id="sh" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/></filter></defs>
+  <rect width="940" height="520" rx="16" fill="#ffffff"/>
+  <text x="36" y="44" font-size="19" fill="#0f172a" text-anchor="start" font-weight="700">优化点地图：先做左上角</text>
+  <text x="36" y="68" font-size="13" fill="#64748b" text-anchor="start">编号对应 notebook 第 7 节；橙色＝改 LLM 的用法，靛蓝＝加强 harness；收益是估计</text>
+  <rect x="90" y="96" width="400.0" height="185.0" fill="#f0fdf4"/>
+  <rect x="90" y="96" width="800" height="370" fill="none" stroke="#cbd5e1"/>
+  <line x1="490.0" y1="96" x2="490.0" y2="466" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+  <line x1="90" y1="281.0" x2="890" y2="281.0" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+  <text x="102" y="118" font-size="12" fill="#166534" text-anchor="start" font-weight="700">先做：成本低、收益明确</text>
+  <text x="878" y="118" font-size="12" fill="#64748b" text-anchor="end" font-weight="700">值得做，需要实验</text>
+  <text x="878" y="454" font-size="12" fill="#64748b" text-anchor="end" font-weight="700">成本高或收益未知</text>
+  <text x="490.0" y="496" font-size="13" fill="#475569" text-anchor="middle">改动成本 →</text>
+  <text x="60" y="281.0" font-size="13" fill="#475569" text-anchor="middle" transform="rotate(-90 60 281.0)">预期收益 →</text>
+  <circle cx="186" cy="170" r="15" fill="#f59e0b"/>
+  <text x="186.0" y="174.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.1</text>
+  <text x="208.0" y="175.0" font-size="12" fill="#334155" text-anchor="start">简单任务关深度思考 / 换小模型</text>
+  <circle cx="290" cy="237" r="15" fill="#f59e0b"/>
+  <text x="290.0" y="241.1" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.2</text>
+  <text x="312.0" y="241.6" font-size="12" fill="#334155" text-anchor="start">三次扩展合并成一次</text>
+  <circle cx="234" cy="292" r="15" fill="#f59e0b"/>
+  <text x="234.0" y="296.6" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.3</text>
+  <text x="256.0" y="297.1" font-size="12" fill="#334155" text-anchor="start">结构化输出失败重试一次</text>
+  <circle cx="346" cy="344" r="15" fill="#6366f1"/>
+  <text x="346.0" y="348.4" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.4</text>
+  <text x="368.0" y="348.9" font-size="12" fill="#334155" text-anchor="start">只读数据库账号</text>
+  <circle cx="554" cy="148" r="15" fill="#6366f1"/>
+  <text x="554.0" y="152.3" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.5</text>
+  <text x="576.0" y="152.8" font-size="12" fill="#334155" text-anchor="start">校验结果是否合理</text>
+  <circle cx="586" cy="222" r="15" fill="#6366f1"/>
+  <text x="586.0" y="226.29999999999998" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.6</text>
+  <text x="608.0" y="226.79999999999998" font-size="12" fill="#334155" text-anchor="start">结果问答让程序计算</text>
+  <circle cx="762" cy="192" r="15" fill="#6366f1"/>
+  <text x="762.0" y="196.7" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.7</text>
+  <text x="740.0" y="197.2" font-size="12" fill="#334155" text-anchor="end">生成时可再查表结构</text>
+  <circle cx="586" cy="318" r="15" fill="#6366f1"/>
+  <text x="586.0" y="322.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.8</text>
+  <text x="608.0" y="323.0" font-size="12" fill="#334155" text-anchor="start">记忆补实体清单</text>
+  <circle cx="778" cy="288" r="15" fill="#6366f1"/>
+  <text x="778.0" y="292.9" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="700">7.9</text>
+  <text x="756.0" y="293.4" font-size="12" fill="#334155" text-anchor="end">一题多试 / 投票</text>
+  <circle cx="650" cy="385" r="15" fill="#6366f1"/>
+  <text x="650.0" y="389.1" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">7.10</text>
+  <text x="672.0" y="389.6" font-size="12" fill="#334155" text-anchor="start">保存调用记录</text>
+  <circle cx="810" cy="418" r="15" fill="#f59e0b"/>
+  <text x="810.0" y="422.4" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">7.11</text>
+  <text x="788.0" y="422.9" font-size="12" fill="#334155" text-anchor="end">提示词固定部分前置</text>
+</svg>
