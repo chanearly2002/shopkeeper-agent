@@ -51,20 +51,22 @@
 
 | 错误类型 | 次数 |
 | --- | --- |
-| 未匹配（见结构差异） | 7 |
-| 下单口径（不限已支付、按下单日期） | 1 |
+| 下单口径（不限已支付、按下单日期） | 4 |
+| 未匹配（见结构差异） | 2 |
+| 漏了已支付过滤 | 1 |
 | 流程异常 | 1 |
+| 日期角色：按下单日期筛选 | 1 |
 
 ## 失败明细
 
 | 题目 | 问法 | 环节 | 错误类型 | 干预推断 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| fanout_04 | question | 结果不符 | 未匹配（见结构差异） | - |  |
-| fanout_04 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - |  |
+| fanout_04 | question | 结果不符 | 下单口径（不限已支付、按下单日期） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 下单（order_date_id），标准 支付（pay_date_id） |
+| fanout_04 | paraphrase_1 | 结果不符 | 下单口径（不限已支付、按下单日期） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 下单（order_time），标准 支付（pay_date_id） |
 | fanout_05 | paraphrase_1 | 结果不符 | 下单口径（不限已支付、按下单日期） | - | 只靠舍入规则判对：去掉舍入后与标准答案不等，判错；缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 下单（order_time），标准 支付（pay_date_id） |
-| snowflake_03 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - |  |
-| activity_01 | question | 过滤误删 | 未匹配（见结构差异） | - | tables:fact_order |
-| activity_01 | paraphrase_1 | 过滤误删 | 未匹配（见结构差异） | - | tables:fact_order |
+| snowflake_03 | paraphrase_1 | 结果不符 | 下单口径（不限已支付、按下单日期） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 下单（order_date_id），标准 支付（pay_date_id） |
+| activity_01 | question | 过滤误删 | 漏了已支付过滤 | - | 缺少已支付过滤（pay_time IS NOT NULL）; 少了表：fact_order |
+| activity_01 | paraphrase_1 | 过滤误删 | 未匹配（见结构差异） | - | 缺少已支付过滤（pay_time IS NOT NULL）; 少了表：fact_order; 多了表：dim_sku; 多了分组：sku_id、sku_name |
 | relative_time_05 | paraphrase_1 | 流程异常 | 流程异常 | - | OutputParserException: Invalid json output: [   “销售额”，   “销售额同比增长率”，   “同比增长率”，   “同比增速”，   “同比增幅”，   “销售收入”，   “销售金额”，   “营业额”，   “销售额同比增速”，   “YoY增长率” ] For t |
 | funnel_03 | paraphrase_1 | 结果不符 | 未匹配（见结构差异） | - |  |
-| funnel_04 | question | 结果不符 | 未匹配（见结构差异） | - |  |
+| funnel_04 | question | 结果不符 | 日期角色：按下单日期筛选 | - | 时间筛选的日期角色不同：模型 下单（order_time），标准 支付（pay_date_id） |

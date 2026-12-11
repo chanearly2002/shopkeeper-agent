@@ -249,6 +249,7 @@ async def attribute(
             execute,
             diag_cache,
             (item["id"], turn_index),
+            result.sql,
         )
     result.diff_facts = explain(result.sql, turn["gold_sql"])
 

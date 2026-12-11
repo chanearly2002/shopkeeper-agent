@@ -39,14 +39,16 @@
 
 | 错误类型 | 次数 |
 | --- | --- |
-| 未匹配（见结构差异） | 3 |
+| 未匹配（见结构差异） | 1 |
+| 本题陷阱（change_dim） | 1 |
 | 流程异常 | 1 |
+| 下单口径（不限已支付、按下单日期） | 1 |
 
 ## 失败明细
 
 | 对话 | 轮次 | 环节 | 错误类型 | 意图（标准/预测） | 改写（预测 / 标准） | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | mt_add_filter_01 | 2 | 结果不符 | 未匹配（见结构差异） | followup/followup | 2025 年钻石会员在各大区的支付买家数 / 2025 年钻石会员在各大区的支付买家数 |  |
-| mt_change_dim_01 | 3 | 过滤误删 | 未匹配（见结构差异） | followup/followup | 2025 年第二季度各平台的销售额是多少？ / 2025 年第二季度每个月各平台的销售额 | tables:dim_date |
+| mt_change_dim_01 | 3 | 过滤误删 | 本题陷阱（change_dim） | followup/followup | 2025 年第二季度各平台的销售额是多少？ / 2025 年第二季度每个月各平台的销售额 | 时间筛选的日期角色不同：模型 支付（pay_date_id），标准 date_id、quarter、year、支付（pay_date_id）; 少了表：dim_date; 少了分组：month |
 | mt_result_ref_03 | 1 | 流程异常 | 流程异常 | new/new |  | Invalid json output: [   “支付订单数” ] For troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/OU |
-| mt_correction_02 | 2 | 结果不符 | 未匹配（见结构差异） | followup/followup | 2025 年美妆个护类目的销量是多少？ / 2025 年美妆个护类目的销量是多少件？ |  |
+| mt_correction_02 | 2 | 结果不符 | 下单口径（不限已支付、按下单日期） | followup/followup | 2025 年美妆个护类目的销量是多少？ / 2025 年美妆个护类目的销量是多少件？ | 缺少已支付过滤（pay_time IS NOT NULL）; 时间筛选的日期角色不同：模型 下单（order_time），标准 支付（pay_date_id） |

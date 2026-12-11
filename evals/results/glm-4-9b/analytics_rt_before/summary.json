@@ -12,7 +12,12 @@
       "hits": 160,
       "misses": 0
     },
-    "note": "LLM_MODEL=glm-4-9b LLM_TEMPERATURE=0.01，--paraphrases；相对时间换算的“改动前”：用改动前的代码（提交 3927c70）在同一份 LLM 缓存上回放，与 analytics_rt 严格配对（提示词没变的调用都命中缓存）"
+    "note": "LLM_MODEL=glm-4-9b LLM_TEMPERATURE=0.01，--paraphrases；相对时间换算的“改动前”：用改动前的代码（提交 3927c70）在同一份 LLM 缓存上回放，与 analytics_rt 严格配对（提示词没变的调用都命中缓存）",
+    "error_types_before": {
+      "未匹配（见结构差异）": 16,
+      "SQL不可执行": 6
+    },
+    "rediagnosed": "2026-12-10 用当前 evals/mutations.py 和判分规则（含舍入复核）重新做变异匹配（不调用 LLM），原来的错误类型统计见 error_types_before"
   },
   "total": 22,
   "passed": 0,
@@ -98,8 +103,9 @@
   "avg_seconds": 22.47,
   "lint_flagged": 3,
   "error_types": {
-    "未匹配（见结构差异）": 16,
-    "SQL不可执行": 6
+    "未匹配（见结构差异）": 15,
+    "SQL不可执行": 6,
+    "先筛选再开窗，取数范围不够": 1
   },
   "diagnosed_stages": {},
   "per_case": {

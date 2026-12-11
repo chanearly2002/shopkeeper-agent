@@ -35,7 +35,7 @@ shopkeeper-agent 的做法是**先检索、再生成、最后校验执行**：
 - **业务术语与已验证示例**：术语表把“双11当天 / 双11期间 / 双11活动商品”这类说法映射到确定口径；已验证的问题-SQL 对按相似度召回作为参考写法。
 - **多轮追问**：同一会话里的“那华南呢”“按月拆开”“第一名的再看看”会先结合上文改写成独立完整的问题，再走单轮流程，追问时参考上一轮的 SQL 增量修改；“哪个最高”“差多少”这类针对上一轮结果的提问直接基于结果回答、不再查库；“那个品牌呢”“最近怎么样”这类说不清的问题会先反问（首次提问只说“最近”、没说多长时也会问）。前端展示“我理解为：……”，理解有误可以直接改。
 - **会话持久化与历史会话**：会话状态（LangGraph 检查点）和界面记录都存在本地 SQLite 文件里，服务重启、刷新页面后都能接着聊，停在反问处的会话重启后也能继续回答；左侧列出历史会话，可以切换和删除。
-- **评测体系**：50 道业务口径陷阱题 + 11 道复杂分析题（窗口函数、同期群、帕累托等）+ 28 段多轮追问对话（含结果追问、该反问和不该反问的对话），答题打分 runner 支持基线对比和消融实验。判分比较执行结果，允许列名、行顺序、四舍五入等表示形式不同；只靠“四舍五入后相等”才判对的作答，会去掉 SQL 里的舍入函数重新执行再判，避免舍入掩盖口径错误。答错时自动归因：把标准 SQL 改写成各种常见口径错误（漏了已支付过滤、按下单日期筛选、地区角色用错、窗口缺分区、先筛选再开窗……），看模型结果等于哪一种；`--diagnose` 再用“原上下文重答 / 理想上下文 / 不过滤”三组重新生成，判断错在召回、过滤、生成，还是偶然失败。
+- **评测体系**：50 道业务口径陷阱题 + 11 道复杂分析题（窗口函数、同期群、帕累托等）+ 28 段多轮追问对话（含结果追问、该反问和不该反问的对话），答题打分 runner 支持基线对比和消融实验。判分比较执行结果，允许列名、行顺序、四舍五入等表示形式不同；只靠“四舍五入后相等”才判对的作答，会去掉 SQL 里只影响表示形式的舍入（`ROUND`、`FLOOR(x * 100) / 100` 这类手写舍入等；舍入后的值只用于输出，不参与筛选、排序、比较、去重，按作用域追踪 CTE / 子查询的列）重新执行再判，避免舍入掩盖口径错误；归因时判“相等”也做同样的复核。答错时自动归因：把标准 SQL 改写成各种常见口径错误（漏了已支付过滤、按下单日期筛选、地区角色用错、窗口缺分区、先筛选再开窗……），看模型结果等于哪一种；`--diagnose` 再用“原上下文重答 / 理想上下文 / 不过滤”三组重新生成，判断错在召回、过滤、生成，还是偶然失败。
 - **SQL 安全**：执行前用 sqlglot 做程序侧只读校验，只允许单条查询语句，拒绝写入、DDL、加锁和导出；查询有行数上限和执行超时。
 - **校验修正闭环**：先用 `EXPLAIN` 校验 SQL，失败时带着数据库报错交给大模型修正，再重新校验，修正次数有上限。
 - **指标口径统一**：下单金额、支付金额、客单价、退款率等 13 个指标的计算公式写在元数据配置里，生成 SQL 时严格遵循。
@@ -44,131 +44,44 @@ shopkeeper-agent 的做法是**先检索、再生成、最后校验执行**：
 
 ## 系统架构
 
-下面三张图都是 Mermaid，在 GitHub 上会直接渲染。界面截图还没有按当前实现重新拍。
+下面三张图是 `docs/images/` 下手绘的 SVG：每个方框只写名称和几个关键词，细节放在图下的表格里。界面截图还没有按当前实现重新拍。
 
 ### 整体架构
 
 前端通过一个 SSE 接口提问，通过会话接口读取和删除历史会话；后端分为 api、services、agent、repositories 几层。agent 层有两张 LangGraph 图：外层的多轮会话图负责理解追问，内层的单轮问数图负责检索、生成和执行 SQL。会话的检查点和界面记录存在本地 SQLite 文件里。
 
-```mermaid
-flowchart LR
-  subgraph FE["前端 · React 19 + Vite（frontend/）"]
-    UI["对话界面<br/>流程图 · 改写横幅 · 反问卡片 · 结果表"]
-    SIDE["历史会话侧栏<br/>localStorage 记住当前会话"]
-  end
+<p align="center"><img src="docs/images/architecture.svg" alt="整体架构：前端、FastAPI 后端分层、SQLite、大模型与存储" width="880"></p>
 
-  subgraph BE["后端 · FastAPI（main.py）"]
-    API["api：POST /api/query<br/>请求校验 · SSE 封装"]
-    SAPI["api：GET / DELETE /api/sessions<br/>会话列表 · 恢复 · 删除"]
-    QS["services：QueryService<br/>按 thread_id 加锁驱动会话图<br/>请求结束时保存展示记录"]
-    SG["agent：多轮会话图 session_graph<br/>改写 · 反问 · 基于结果回答"]
-    PG["agent：单轮问数图 graph<br/>召回 → 过滤 → 生成 → 校验 / 修正 → 执行"]
-    REPO["repositories + clients<br/>meta · dw · qdrant · es · embedding"]
-  end
-
-  subgraph LOCAL["本地文件"]
-    SQLITE[("SQLite data/agent.sqlite<br/>AsyncSqliteSaver 检查点<br/>chat_session · chat_exchange 展示记录")]
-  end
-
-  subgraph INFRA["基础设施 · docker compose"]
-    META[("MySQL meta<br/>表 / 字段 / 指标元数据")]
-    DW[("MySQL dw<br/>教学数仓：4 张事实表 + 7 张维度表")]
-    QD[("Qdrant<br/>字段 · 指标 · 术语 · 示例向量")]
-    ES[("Elasticsearch + IK<br/>字段取值全文索引")]
-    TEI["TEI Embedding<br/>bge-large-zh-v1.5"]
-  end
-
-  LLM["大模型<br/>OpenAI 兼容接口<br/>默认 glm-5.3-flash"]
-
-  UI -- "query · thread_id · resume" --> API
-  API -- "SSE 事件流" --> UI
-  SIDE -- "列表 · 恢复 · 删除" --> SAPI
-  API --> QS --> SG
-  SG -- "检查点" --> SQLITE
-  QS -- "展示记录" --> SQLITE
-  SAPI --> SQLITE
-  SG -- "run_pipeline" --> PG
-  SG -.-> LLM
-  PG -.-> LLM
-  PG --> REPO
-  REPO --> META
-  REPO --> DW
-  REPO --> QD
-  REPO --> ES
-  REPO --> TEI
-```
+| 层 | 组成 | 说明 |
+| --- | --- | --- |
+| 前端 | React 19 + Vite（`frontend/`） | 对话界面（流程进度、改写横幅、反问卡片、结果表）和历史会话侧栏，`localStorage` 记住当前会话 |
+| api | `POST /api/query`、`GET / DELETE /api/sessions` | 请求校验、SSE 封装；会话列表、恢复、删除 |
+| services | `QueryService` | 按 `thread_id` 加锁驱动会话图，请求结束时保存展示记录 |
+| agent | `session_graph` + `graph` | 多轮会话图：改写、反问、基于结果回答；需要查库时调用单轮问数图：召回 → 过滤 → 生成 → 校验 / 修正 → 执行 |
+| repositories | repositories + clients | 封装 meta、dw、Qdrant、Elasticsearch、Embedding 的访问 |
+| SQLite | `data/agent.sqlite` | `AsyncSqliteSaver` 检查点 + `chat_session` / `chat_exchange` 展示记录 |
+| 大模型 | OpenAI 兼容接口 | 默认智谱 `glm-5.3-flash` |
+| 存储与检索 | docker compose | MySQL meta（表 / 字段 / 指标元数据）、MySQL dw（教学数仓：4 张事实表 + 7 张维度表）、Qdrant（字段、指标、术语、示例向量）、Elasticsearch + IK（字段取值全文索引）、TEI（`bge-large-zh-v1.5`） |
 
 ### 离线构建与评测
 
 知识库由配置文件和数仓实查数据构建；评测直接调用问数图作答，在数仓上执行标准 SQL 和模型 SQL 并比较结果。
 
-```mermaid
-flowchart LR
-  subgraph DATA["数仓数据"]
-    GEN["dw_generator<br/>固定种子生成"] --> DW[("MySQL dw")]
-    GEN --> SNAP["dw_snapshot.sql.gz<br/>SQL 快照"]
-  end
+<p align="center"><img src="docs/images/offline-eval.svg" alt="离线构建与评测：数仓数据、构建知识库、评测" width="880"></p>
 
-  subgraph BUILD["元数据知识库构建（build_meta_knowledge）"]
-    CFG["conf/meta_config.yaml<br/>表 · 字段 · 指标 · 术语"] --> SVC["MetaKnowledgeService<br/>先校验配置，再幂等写入"]
-    EX["conf/sql_examples.yaml<br/>已验证问答示例"] --> SVC
-  end
-
-  DW -- "实查字段类型、样例值、全部取值" --> SVC
-  SVC --> META[("MySQL meta")]
-  SVC -- "经 TEI 向量化" --> QD[("Qdrant")]
-  SVC --> ES[("Elasticsearch")]
-
-  subgraph EVAL["评测（evals/）"]
-    DS["traps.yaml：50 道口径陷阱题<br/>analytics.yaml：11 道复杂分析题<br/>multiturn.yaml：28 段多轮对话"] --> RUN["runner / multiturn<br/>答题 · 判分（含舍入复核）· 归因 · 基线比较<br/>会话图用进程内 InMemorySaver"]
-    CACHE["LLM 录制缓存<br/>evals/.cache/ 下的 sqlite"] -.-> RUN
-    RUN --> REP["reports/ · results/ · baselines/"]
-    REP --> RES["diagnose / rescore<br/>给已提交结果重新归因、重新判分<br/>只连 MySQL，不调用 LLM"]
-  end
-
-  RUN -- "用单轮图 / 会话图作答<br/>执行标准 SQL 与模型 SQL" --> DW
-  RES -- "重新执行标准 SQL 与模型 SQL" --> DW
-```
+| 部分 | 说明 |
+| --- | --- |
+| 数仓数据 | `dw_generator` 用固定种子生成数据写入 MySQL dw，也可导出 `dw_snapshot.sql.gz` SQL 快照 |
+| 构建知识库 | `build_meta_knowledge` → `MetaKnowledgeService`：先校验 `conf/meta_config.yaml`，再幂等写入 MySQL meta、Qdrant（经 TEI 向量化）、Elasticsearch；字段类型、样例值和全部取值从 dw 实查；`conf/sql_examples.yaml` 的已验证示例一并写入 |
+| 评测集 | `traps.yaml` 50 道口径陷阱题、`analytics.yaml` 11 道复杂分析题、`multiturn.yaml` 28 段多轮对话 |
+| runner | 单轮 / 多轮答题、判分（含舍入复核）、归因、基线门禁；会话图用进程内 `InMemorySaver`；可用 `evals/.cache/` 下的 LLM 录制缓存回放 |
+| 评测结果 | `reports/`、`results/`、`baselines/`；`diagnose` / `rescore` 给已提交结果重新归因、重新判分，只连 MySQL，不调用大模型 |
 
 ### 问数流程
 
 外层是多轮会话图，按会话 id 把历史保存在 SQLite 检查点里：每一轮先把追问改写成独立问题，再按意图分流。普通问题和追问进入单轮问数流水线，追问时参考上一轮的 SQL。修正次数用完后：语法错误直接返回错误，只剩语义提示时告警后照常执行。
 
-```mermaid
-flowchart TD
-  IN(["用户本轮输入"]) --> C["contextualize<br/>结合上文改写成独立问题，判断意图<br/>（首轮只在时间说不清时改写）"]
-  C -- "clarify" --> Q["ask_clarification<br/>interrupt 暂停，等用户回答"]
-  Q -- "resume：用户的补充" --> C
-  C -- "result_qa 且有上一轮结果" --> A["answer_from_result<br/>直接基于上一轮结果回答"]
-
-  subgraph P["run_pipeline：单轮问数图"]
-    K["extract_keywords"] --> RC["recall_column"]
-    K --> RV["recall_value"]
-    K --> RM["recall_metric"]
-    K --> RK["recall_knowledge"]
-    RC --> MG["merge_retrieved_info<br/>补齐依赖字段、中间表、主外键"]
-    RV --> MG
-    RM --> MG
-    RK --> MG
-    MG --> FT["filter_table"]
-    MG --> FM["filter_metric"]
-    FT --> X["add_extra_context"]
-    FM --> X
-    X --> G["generate_sql<br/>追问时参考上一轮 SQL"]
-    G --> V{"validate_sql<br/>只读 · EXPLAIN · 语义检查"}
-    V -- "有误" --> CS["correct_sql"]
-    CS --> V
-    V -- "通过" --> R["run_sql"]
-  end
-
-  C -- "new / followup" --> K
-  A -- "答不了" --> K
-  A -- "答出" --> M["remember<br/>追加本轮记录"]
-  R --> M
-  M --> OUT(["SSE：result / answer / clarify / error"])
-  Q --> OUT
-  OUT --> SAVE[("QueryService 保存展示记录<br/>SQLite chat_exchange")]
-```
+<p align="center"><img src="docs/images/query-flow.svg" alt="问数流程：多轮会话图与单轮问数图的六个阶段" width="880"></p>
 
 | 节点 | 作用 |
 | --- | --- |
@@ -218,9 +131,9 @@ shopkeeper-agent/
 ├── data/                 # 本地会话 SQLite 文件 agent.sqlite（运行时生成，不进仓库）
 ├── conf/                 # app_config.yaml（运行配置）、meta_config.yaml（元数据与术语）、sql_examples.yaml（已验证示例）
 ├── docker/               # Docker Compose、MySQL 初始化 SQL、ES IK 插件、数仓 SQL 快照
-├── docs/                 # 设计文档
+├── docs/                 # 设计文档、README 架构图（images/*.svg）、Agent 图解讲解页及其生成脚本
 ├── evals/                # 评测集、判分、评测 runner
-├── notebooks/            # 数仓探查、评测教程、评测代码精读、评测历程复盘 notebook
+├── notebooks/            # Agent 代码讲解、数仓探查、评测教程、评测代码精读、评测历程复盘 notebook
 ├── frontend/             # React 前端
 ├── prompts/              # 各节点的 Prompt 模板
 ├── tests/                # 单元测试
@@ -429,19 +342,20 @@ uv run python -m evals.rescore evals/results/*/*      # 改了判分规则后，
 cd frontend && pnpm lint    # 前端类型检查
 ```
 
-`notebooks/` 下有四本 notebook，依赖不在默认安装里，先运行 `uv sync --group notebook`：
+`notebooks/` 下有五本 notebook，依赖不在默认安装里，先运行 `uv sync --group notebook`：
 
+- `agent_walkthrough.ipynb`：问数 Agent 代码讲解，从 agent = LLM + harness 的角度拆解 `app/agent/`：先动手跑单轮问数图，逐个节点看 LLM 做了什么、程序（harness）兜住了什么，自己写一个最小版本和完整图对比；再讲多轮会话图（改写、反问的暂停与恢复、记忆）；结合 Anthropic 官方文档（构建 Agent、上下文工程、工具设计、长任务 harness、评测）给出本项目的优化点和练习。直接跑真实图，需要 Docker 全部服务、知识库和 LLM key。配套图解页 [`docs/agent-walkthrough.html`](docs/agent-walkthrough.html)（章节一一对应，九张图，浏览器直接打开）
 - `dw_explore.ipynb`：探查数仓，包括表与字段、指标口径速算、对账与外键自检、常见分析写法
 - `eval_tutorial.ipynb`：评测教程，讲评测的思路、判分规则、归因和回归门禁，并解读 `evals/results/glm-5.3-flash/` 里的真实评测结果
 - `eval_code_walkthrough.ipynb`：评测代码精读，逐个文件讲 `evals/` 的设计和工程手法，带着问题重读真实结果（置信区间、配对比较、失败是否独立、分数是否依赖运行日期），并列出精读中发现的评测代码问题和练习；不需要 LLM key
-- `eval_journey.ipynb`：评测历程复盘，按“遇到的问题 → 分析原因 → 解决方案”串起评测 rubric 的设计思路、尺子（判分规则、门禁、执行环境）的每次调整、题目的扩展、三个模型的单轮对照（含程序换算相对时间的配对回放、门禁复核，以及修复舍入规则误判后的重判）、复杂分析题和多轮评测，最后整理成一份 rubric 设计清单；只读已提交的结果，不需要 LLM key 和数据库
+- `eval_journey.ipynb`：评测历程复盘，按“遇到的问题 → 分析原因 → 解决方案”串起评测 rubric 的设计思路、尺子（判分规则、门禁、执行环境）的每次调整、题目的扩展、三个模型的单轮对照（含程序换算相对时间的配对回放、门禁复核，修复舍入规则误判后的重判，以及舍入复核的第二轮：按数据流判断哪些舍入可以去掉、归因与判分用同一把尺子；最后按作用域追踪列、认出用乘除写的舍入）、复杂分析题和多轮评测，最后整理成一份 rubric 设计清单；只读已提交的结果，不需要 LLM key 和数据库
 
 架构说明、开发约定和已知问题见 [CLAUDE.md](CLAUDE.md)。
 
 ## 当前限制与规划
 
 - **会话只面向本地单人使用**：会话存在本地 SQLite 文件里，没有账号和权限隔离，也没有自动过期清理；多 worker 部署时同一会话的锁不起作用。首轮问题只对“最近”这类说不清时间长度的说法反问，其他首轮歧义不会反问。
-- **评测**：glm-5.3-flash 最初的基线是单轮 91%（原问法 96%、换问法 86%），多轮自由对话的追问轮 96%、整段对话成功率 91%。修复评测工具并做了几项快速修复（JSON 容错、“销量”术语、浏览转化率口径、禁止取数据库当前时间）后，单轮 98%（后来上线舍入复核重判为 97%）、多轮自由对话全部轮次 98%（结果在 `evals/results/glm-5.3-flash/quickfix`；这几项修复针对的就是评测里的失败题，提升幅度偏乐观）。28 段多轮对话上，改进反问规则并让首轮“最近卖得怎么样”这类问题也能反问之后，teacher / free 两种模式都从 58～59/61 提升到 61/61，该问没问、不该问却问都降到 0（`evals/results/glm-5.3-flash/mt_*_clarify_*`，同样是针对失败题做的改进）。11 道复杂分析题上 `glm-5.3-flash` 为 81.8%；换成不开深度思考的 `glm-4.5-air`，原 50 题只有 38%、复杂题 13.6%，失败里很大一部分是把“今年”理解成 2024 年；小模型 `glm-4-9b`（`LLM_TEMPERATURE=0.01`）原 50 题 23%、复杂题 0%，主要错在把日期键当日期用和金额口径，结果和解读见 `notebooks/eval_tutorial.ipynb` 和 `notebooks/eval_journey.ipynb` 第 3 节。把问题里的相对时间改由程序换算成日期范围之后（同一份 LLM 缓存配对回放），`glm-4.5-air` 原 50 题 37% → 61%（把年份写成 2024 年 28 → 3 次）、`glm-4-9b` 23% → 36%，没有相对时间的作答基本不变；`glm-5.3-flash` 看不出效果（97% → 95%，逐条复核后真正由对变错的只有 1 次，与时间无关，另有 1 次是改动前被判分的舍入规则误判为对），门禁当时判为退化，逐条复核后看不出改动的效果（`evals/results/<模型>/*_rt_before`、`*_rt`）；回归门禁的基线已更新为相对时间换算之后的 `quickfix_rt`（95%，`evals/baselines/glm-5.3-flash.json`）；还没有接入 CI。评测工具已修复精读发现的问题：基线门禁给出“退化 / 需人工确认 / 通过”三档结论，只把新增的必过题失败当退化、只在共同作答上比较准确率；执行 SQL 时固定为题目的“今天”、显式设定超时上限，分数不再随跑评测的日期和数据库连接池的状态变化（详见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节）。判分接受“四舍五入后相等”曾放过影响小于舍入精度的口径错误，现在只靠这条规则才判对的作答会去掉 SQL 里的舍入函数重新执行再判（`evals/rounding.py`），已提交结果已用 `evals.rescore` 重判（`quickfix` 98% → 97%）。仍未解决：生成数据里没有跨年支付的订单，按年筛选的题测不出日期角色错误（见 `notebooks/eval_journey.ipynb` 3.5～3.6 节）。
+- **评测**：glm-5.3-flash 最初的基线是单轮 91%（原问法 96%、换问法 86%），多轮自由对话的追问轮 96%、整段对话成功率 91%。修复评测工具并做了几项快速修复（JSON 容错、“销量”术语、浏览转化率口径、禁止取数据库当前时间）后，单轮 98%（后来上线舍入复核重判为 97%）、多轮自由对话全部轮次 98%（结果在 `evals/results/glm-5.3-flash/quickfix`；这几项修复针对的就是评测里的失败题，提升幅度偏乐观）。28 段多轮对话上，改进反问规则并让首轮“最近卖得怎么样”这类问题也能反问之后，teacher / free 两种模式都从 58～59/61 提升到 61/61，该问没问、不该问却问都降到 0（`evals/results/glm-5.3-flash/mt_*_clarify_*`，同样是针对失败题做的改进）。11 道复杂分析题上 `glm-5.3-flash` 为 81.8%；换成不开深度思考的 `glm-4.5-air`，原 50 题只有 38%、复杂题 13.6%，失败里很大一部分是把“今年”理解成 2024 年；小模型 `glm-4-9b`（`LLM_TEMPERATURE=0.01`）原 50 题 23%、复杂题 0%，主要错在把日期键当日期用和金额口径，结果和解读见 `notebooks/eval_tutorial.ipynb` 和 `notebooks/eval_journey.ipynb` 第 3 节。把问题里的相对时间改由程序换算成日期范围之后（同一份 LLM 缓存配对回放），`glm-4.5-air` 原 50 题 37% → 61%（把年份写成 2024 年 28 → 3 次）、`glm-4-9b` 23% → 36%，没有相对时间的作答基本不变；`glm-5.3-flash` 看不出效果（97% → 95%，逐条复核后真正由对变错的只有 1 次，与时间无关，另有 1 次是改动前被判分的舍入规则误判为对），门禁当时判为退化，逐条复核后看不出改动的效果（`evals/results/<模型>/*_rt_before`、`*_rt`）；回归门禁的基线已更新为相对时间换算之后的 `quickfix_rt`（95%，`evals/baselines/glm-5.3-flash.json`）；还没有接入 CI。评测工具已修复精读发现的问题：基线门禁给出“退化 / 需人工确认 / 通过”三档结论，只把新增的必过题失败当退化、只在共同作答上比较准确率；执行 SQL 时固定为题目的“今天”、显式设定超时上限，分数不再随跑评测的日期和数据库连接池的状态变化（详见 `notebooks/eval_code_walkthrough.ipynb` 第 11 节）。判分接受“四舍五入后相等”曾放过影响小于舍入精度的口径错误，现在只靠这条规则才判对的作答会去掉 SQL 里只影响表示形式的舍入重新执行再判（`evals/rounding.py`，变异匹配和干预实验也用同样的复核），已提交结果已用 `evals.rescore` 重判（`quickfix` 98% → 97%）。仍未解决：生成数据里没有跨年支付的订单，按年筛选的题测不出日期角色错误（见 `notebooks/eval_journey.ipynb` 3.5～3.7 节）。
 - **生产化能力**：权限控制、多租户、查询缓存、限流、监控告警等暂未涉及。
 
 开源项目借鉴评估、多轮问数（基于 LangGraph checkpointer）方案和后续路线见 [docs/design/borrowing-and-roadmap.md](docs/design/borrowing-and-roadmap.md)。
